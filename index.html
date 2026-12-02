@@ -17,9 +17,6 @@
       --muted: #64748b;
       --border: #e2e8f0;
       --green: #16a34a;
-      --green-soft: #dcfce7;
-      --blue: #2563eb;
-      --blue-soft: #dbeafe;
       --danger: #dc2626;
       --radius: 16px;
       --nav-h: 66px;
@@ -280,7 +277,7 @@
     .recipe-name { font-weight: 700; font-size: 0.92rem; margin-bottom: 4px; }
     .recipe-sub { font-size: 0.75rem; color: var(--muted); }
 
-    /* Bottom Navigation */
+    /* Bottom Navigation (3 pestañas) */
     .bottom-nav {
       position: fixed;
       bottom: 0; left: 0; right: 0;
@@ -288,7 +285,7 @@
       background: #fff;
       border-top: 1px solid var(--border);
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       z-index: 40;
       padding-bottom: env(safe-area-inset-bottom);
     }
@@ -468,37 +465,6 @@
     <div class="chips" id="recipeCatChips"></div>
     <div class="recipes-grid" id="recipesGrid"></div>
   </section>
-
-  <!-- 4. IDEAS DE RECETAS -->
-  <section id="view-ideas" class="view">
-    <div class="card">
-      <div class="row-gap" style="margin-bottom:10px;">
-        <button class="btn btn-primary btn-sm" id="btnIdeaModeLocal" style="flex:1;">🇪🇸 Caseras</button>
-        <button class="btn btn-ghost btn-sm" id="btnIdeaModeApi" style="flex:1;">🌍 Buscar Online</button>
-      </div>
-
-      <div id="ideaApiControls" style="display:none;">
-        <div class="row-gap" style="margin-bottom:8px;">
-          <input type="search" id="ideaSearchInput" placeholder="Ingrediente o plato en inglés (ej. chicken, pasta)..." />
-          <button class="btn btn-primary btn-sm" id="btnIdeaSearch">Buscar</button>
-        </div>
-        <div class="row-gap">
-          <select id="ideaOnlineCat">
-            <option value="">Categoría online...</option>
-            <option value="Chicken">Pollo (Chicken)</option>
-            <option value="Pasta">Pasta</option>
-            <option value="Seafood">Pescado/Marisco (Seafood)</option>
-            <option value="Vegetarian">Vegetariano</option>
-            <option value="Breakfast">Desayunos</option>
-            <option value="Dessert">Postres</option>
-          </select>
-          <button class="btn btn-soft btn-sm" id="btnIdeaRandom" style="white-space:nowrap;">🎲 ¡Sorpréndeme!</button>
-        </div>
-      </div>
-    </div>
-
-    <div class="recipes-grid" id="ideasGrid"></div>
-  </section>
 </main>
 
 <!-- Bottom Navigation -->
@@ -512,9 +478,6 @@
   </button>
   <button class="nav-btn" data-tab="recipes">
     <span class="nav-icon">📖</span><span>Recetas</span>
-  </button>
-  <button class="nav-btn" data-tab="ideas">
-    <span class="nav-icon">💡</span><span>Ideas</span>
   </button>
 </nav>
 
@@ -535,73 +498,6 @@
     { key: 'comida',   label: 'Comida',   icon: '🍽️' },
     { key: 'cena',     label: 'Cena',     icon: '🌙' },
     { key: 'tareas',   label: 'Tareas y recordatorios', icon: '⏰' }
-  ];
-
-  const BUILTIN_IDEAS = [
-    {
-      title: 'Lentejas estofadas caseras',
-      category: 'Primeros',
-      time: '45 min',
-      image: '',
-      ingredients: ['300g lentejas pardinas', '1 zanahoria', '1 patata', '1 cebolla', '1 diente de ajo', '1 chorizo o pimentón dulce', 'Aceite de oliva y sal'],
-      steps: '1. Pica la cebolla, el ajo y la zanahoria.\n2. Sofríe en la olla con aceite de oliva 5 min.\n3. Añade pimentón, las lentejas lavadas, la patata chascada y cubre con agua.\n4. Cuece a fuego medio-bajo 35-40 minutos hasta que estén tiernas.'
-    },
-    {
-      title: 'Tortilla de patatas jugosa',
-      category: 'Entrantes',
-      time: '30 min',
-      image: '',
-      ingredients: ['4 patatas medianas', '5 huevos', '1/2 cebolla (opcional)', 'Aceite de oliva virgen', 'Sal'],
-      steps: '1. Pela y corta las patatas en láminas finas y la cebolla en juliana.\n2. Fríe a fuego medio-suave hasta que estén blandas.\n3. Escurre el aceite y mezcla con los huevos batidos y sal.\n4. Cuaja en la sartén 2 min por cada lado.'
-    },
-    {
-      title: 'Pollo al horno con patatas y limón',
-      category: 'Carnes',
-      time: '55 min',
-      image: '',
-      ingredients: ['4 muslos de pollo', '3 patatas', '1 limón', '2 dientes de ajo', 'Tomillo o romero', 'Aceite, sal y pimienta'],
-      steps: '1. Precalienta el horno a 200°C.\n2. Corta las patatas en rodajas en la base de la bandeja.\n3. Coloca el pollo encima con ajo, zumo de limón, especias y aceite.\n4. Hornea 45-50 minutos.'
-    },
-    {
-      title: 'Salmón a la plancha con brócoli',
-      category: 'Pescados',
-      time: '20 min',
-      image: '',
-      ingredients: ['2 lomos de salmón', '1 brócoli pequeño', '1 diente de ajo', 'Aceite de oliva, sal y limón'],
-      steps: '1. Cuece el brócoli al vapor o en agua 5-6 minutos.\n2. Marca el salmón en la sartén empezando por el lado de la piel 3 min.\n3. Dale la vuelta 2 min más y sirve con el brócoli salteado con ajo.'
-    },
-    {
-      title: 'Porridge de avena y plátano',
-      category: 'Desayunos',
-      time: '10 min',
-      image: '',
-      ingredients: ['50g copos de avena', '250ml leche o bebida vegetal', '1 plátano', 'Canela al gusto', 'Un puñado de nueces'],
-      steps: '1. Calienta la leche con la avena y canela a fuego medio 5 minutos removiendo.\n2. Sirve en un bol con el plátano en rodajas y las nueces por encima.'
-    },
-    {
-      title: 'Crema de calabacín y puerro',
-      category: 'Verduras',
-      time: '25 min',
-      image: '',
-      ingredients: ['2 calabacines', '1 puerro', '1 patata pequeña', '2 quesitos (opcional)', 'Aceite de oliva y sal'],
-      steps: '1. Rehoga el puerro picado 5 minutos.\n2. Añade el calabacín y la patata en trozos, cubre justo con agua y sal.\n3. Cuece 15 min y tritura con los quesitos hasta que quede fina.'
-    },
-    {
-      title: 'Espaguetis a la carbonara tradicional',
-      category: 'Pasta y Arroz',
-      time: '20 min',
-      image: '',
-      ingredients: ['250g espaguetis', '100g guanciale o bacon', '2 yemas + 1 huevo', '60g queso parmesano o pecorino', 'Pimienta negra'],
-      steps: '1. Cuece la pasta en agua con sal.\n2. Dora el bacon sin aceite.\n3. Bate los huevos con el queso y abundante pimienta.\n4. Fuera del fuego mezcla la pasta caliente con el huevo y un chorrito de agua de cocción.'
-    },
-    {
-      title: 'Garbanzos salteados con espinacas',
-      category: 'Primeros',
-      time: '15 min',
-      image: '',
-      ingredients: ['1 bote garbanzos cocidos', '200g espinacas frescas', '2 dientes de ajo', '1 cdta pimentón', '1 huevo cocido (opcional)'],
-      steps: '1. Dora los ajos laminados en aceite.\n2. Añade las espinacas hasta que reduzcan.\n3. Incorpora pimentón y los garbanzos escurridos. Saltea 5 minutos y sirve.'
-    }
   ];
 
   // ---------------- ESTADO Y ALMACENAMIENTO ----------------
@@ -625,9 +521,7 @@
     weekOffset: 0,
     selectedDate: toDateKey(new Date()),
     recipeCat: 'Todas',
-    recipeSearch: '',
-    ideaMode: 'local',
-    ideaResults: BUILTIN_IDEAS
+    recipeSearch: ''
   };
 
   let sse = null;
@@ -656,7 +550,7 @@
   }
   function getMonday(baseDate, weekOffset = 0) {
     const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
-    const day = d.getDay(); // 0=Dom..6=Sab
+    const day = d.getDay();
     const diff = (day === 0 ? -6 : 1 - day) + weekOffset * 7;
     d.setDate(d.getDate() + diff);
     return d;
@@ -671,7 +565,6 @@
 
   function sanitizeDbUrl(url) {
     let u = (url || '').trim();
-    // Si pegó el snippet de firebaseConfig, extraemos databaseURL
     const match = u.match(/databaseURL["']?\s*:\s*["']([^"']+)["']/i);
     if (match) u = match[1];
     return u.replace(/\/+$/, '');
@@ -800,7 +693,6 @@
   }
 
   function initData() {
-    // Cargar parámetros de invitación ?db=...&casa=...
     const params = new URLSearchParams(location.search);
     const savedCfg = localStorage.getItem(CFG_KEY);
     if (savedCfg) {
@@ -818,7 +710,6 @@
     if (saved) {
       try { data = JSON.parse(saved); } catch (e) {}
     } else {
-      // Datos iniciales de ejemplo
       const r1 = uid(), r2 = uid();
       data.recipes[r1] = {
         title: 'Lentejas de la abuela',
@@ -1099,7 +990,7 @@
     const grid = document.getElementById('recipesGrid');
     grid.innerHTML = '';
     if (list.length === 0) {
-      grid.innerHTML = '<div class="empty-msg" style="grid-column:1/-1;">No hay recetas aquí todavía. ¡Crea una o guarda desde Ideas!</div>';
+      grid.innerHTML = '<div class="empty-msg" style="grid-column:1/-1;">No hay recetas aquí todavía. ¡Pulsa "+ Nueva" para añadir tu primera receta!</div>';
       return;
     }
 
@@ -1125,111 +1016,6 @@
     renderRecipes();
   };
   document.getElementById('btnNewRecipe').onclick = () => openRecipeForm();
-
-  // ---------------- RENDER IDEAS ----------------
-  function renderIdeas() {
-    document.getElementById('btnIdeaModeLocal').className = 'btn btn-sm ' + (state.ideaMode === 'local' ? 'btn-primary' : 'btn-ghost');
-    document.getElementById('btnIdeaModeApi').className = 'btn btn-sm ' + (state.ideaMode === 'api' ? 'btn-primary' : 'btn-ghost');
-    document.getElementById('ideaApiControls').style.display = state.ideaMode === 'api' ? 'block' : 'none';
-
-    const grid = document.getElementById('ideasGrid');
-    grid.innerHTML = '';
-    const list = state.ideaMode === 'local' ? BUILTIN_IDEAS : state.ideaResults;
-
-    if (!list || list.length === 0) {
-      grid.innerHTML = '<div class="empty-msg" style="grid-column:1/-1;">Prueba a buscar algo como "chicken", "pasta" o pulsa ¡Sorpréndeme!</div>';
-      return;
-    }
-
-    list.forEach((idea) => {
-      const card = document.createElement('div');
-      card.className = 'recipe-card';
-      card.innerHTML = `
-        ${idea.image
-          ? `<img class="recipe-thumb" src="${esc(idea.image)}" alt="${esc(idea.title)}" loading="lazy" />`
-          : `<div class="recipe-thumb">💡</div>`}
-        <div class="recipe-body">
-          <div class="recipe-name">${esc(idea.title)}</div>
-          <div class="recipe-sub">${esc(idea.category || 'Idea')}</div>
-        </div>
-      `;
-      card.onclick = () => openIdeaDetail(idea);
-      grid.appendChild(card);
-    });
-  }
-
-  document.getElementById('btnIdeaModeLocal').onclick = () => { state.ideaMode = 'local'; renderIdeas(); };
-  document.getElementById('btnIdeaModeApi').onclick = () => {
-    state.ideaMode = 'api';
-    if (state.ideaResults === BUILTIN_IDEAS) fetchRandomIdea();
-    else renderIdeas();
-  };
-
-  function mapMealDb(meal) {
-    const ingredients = [];
-    for (let i = 1; i <= 20; i++) {
-      const ing = (meal['strIngredient' + i] || '').trim();
-      const mea = (meal['strMeasure' + i] || '').trim();
-      if (ing) ingredients.push(mea ? `${mea} ${ing}` : ing);
-    }
-    const catMap = { Chicken: 'Carnes', Beef: 'Carnes', Pork: 'Carnes', Lamb: 'Carnes', Seafood: 'Pescados', Pasta: 'Pasta y Arroz', Vegetarian: 'Verduras', Vegan: 'Verduras', Breakfast: 'Desayunos', Dessert: 'Postres', Starter: 'Entrantes' };
-    return {
-      idMeal: meal.idMeal,
-      title: meal.strMeal,
-      category: catMap[meal.strCategory] || 'Otros',
-      time: '',
-      image: meal.strMealThumb || '',
-      ingredients,
-      steps: meal.strInstructions || ''
-    };
-  }
-
-  async function fetchIdeas(url) {
-    const grid = document.getElementById('ideasGrid');
-    grid.innerHTML = '<div class="empty-msg" style="grid-column:1/-1;">Buscando ideas deliciosas...</div>';
-    try {
-      const res = await fetch(url);
-      const json = await res.json();
-      if (!json.meals) {
-        state.ideaResults = [];
-      } else {
-        state.ideaResults = json.meals.slice(0, 12).map(mapMealDb);
-      }
-      renderIdeas();
-    } catch (e) {
-      grid.innerHTML = '<div class="empty-msg" style="grid-column:1/-1;">Error al consultar ideas online.</div>';
-    }
-  }
-
-  async function fetchRandomIdea() {
-    await fetchIdeas('https://www.themealdb.com/api/json/v1/1/random.php');
-  }
-
-  document.getElementById('btnIdeaRandom').onclick = fetchRandomIdea;
-  document.getElementById('btnIdeaSearch').onclick = () => {
-    const q = document.getElementById('ideaSearchInput').value.trim();
-    if (q) fetchIdeas(`https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(q)}`);
-  };
-  document.getElementById('ideaOnlineCat').onchange = async (e) => {
-    const c = e.target.value;
-    if (!c) return;
-    const grid = document.getElementById('ideasGrid');
-    grid.innerHTML = '<div class="empty-msg" style="grid-column:1/-1;">Cargando categoría...</div>';
-    try {
-      const res = await fetch(`https://www.themealdb.com/api/json/v1/1/filter.php?c=${encodeURIComponent(c)}`);
-      const json = await res.json();
-      state.ideaResults = (json.meals || []).slice(0, 12).map(m => ({
-        idMeal: m.idMeal,
-        title: m.strMeal,
-        category: c,
-        image: m.strMealThumb,
-        needsLookup: true
-      }));
-      renderIdeas();
-    } catch (err) {
-      grid.innerHTML = '<div class="empty-msg" style="grid-column:1/-1;">Error al cargar categoría.</div>';
-    }
-  };
 
   // ---------------- MODALES ----------------
   const overlay = document.getElementById('modalOverlay');
@@ -1362,57 +1148,6 @@
       renderRecipes();
       renderCalendar();
       toast('Receta eliminada');
-    };
-  }
-
-  async function openIdeaDetail(idea) {
-    let full = idea;
-    if (idea.needsLookup && idea.idMeal) {
-      openModal('<div class="empty-msg">Cargando receta completa...</div>');
-      try {
-        const res = await fetch(`https://www.themealdb.com/api/json/v1/1/lookup.php?i=${idea.idMeal}`);
-        const json = await res.json();
-        if (json.meals && json.meals[0]) full = mapMealDb(json.meals[0]);
-      } catch (e) {}
-    }
-
-    const ingList = (full.ingredients || []).map(i => `<li>${esc(i)}</li>`).join('');
-    openModal(`
-      <div class="modal-head">
-        <h2>💡 ${esc(full.title)}</h2>
-        <button class="close-x" data-close-modal>✕</button>
-      </div>
-      ${full.image ? `<img class="preview-img" src="${esc(full.image)}" style="margin-top:0; margin-bottom:10px;" />` : ''}
-      <div style="font-size:0.85rem; color:var(--muted); margin-bottom:12px;">
-        <span class="cat-tag">${esc(full.category || 'Idea')}</span>
-        ${full.time ? ` · ⏱️ ${esc(full.time)}` : ''}
-      </div>
-      <div class="row-gap" style="margin-bottom:14px;">
-        <button class="btn btn-primary" id="btnSaveIdea" style="flex:1;">💾 Guardar en Mis Recetas</button>
-      </div>
-      <strong>Ingredientes:</strong>
-      <ul style="margin:6px 0 14px; padding-left:20px; font-size:0.92rem;">${ingList || '<li>No especificados</li>'}</ul>
-      <strong>Preparación:</strong>
-      <p style="white-space:pre-line; font-size:0.92rem; margin:6px 0 10px;">${esc(full.steps || '')}</p>
-    `);
-
-    document.getElementById('btnSaveIdea').onclick = () => {
-      const id = uid();
-      const rec = {
-        title: full.title,
-        category: CATEGORIES.includes(full.category) ? full.category : 'Otros',
-        time: full.time || '',
-        image: full.image || '',
-        ingredients: full.ingredients || [],
-        steps: full.steps || '',
-        author: cfg.userName || 'Yo'
-      };
-      data.recipes[id] = rec;
-      saveLocal();
-      cloudWrite(`recipes/${id}`, 'PUT', rec);
-      closeModal();
-      toast('¡Guardada en tu recetario!');
-      renderRecipes();
     };
   }
 
@@ -1591,7 +1326,7 @@
         <input type="text" id="cfgDb" value="${esc(cfg.dbUrl)}" placeholder="https://tu-proyecto-default-rtdb.europe-west1.firebasedatabase.app" />
 
         <label>Código de Casa (el mismo para toda la familia)</label>
-        <input type="text" id="cfgHouse" value="${esc(cfg.houseCode)}" placeholder="Ej. casa-garcia" />
+        <input type="text" id="cfgHouse" value="${esc(cfg.houseCode)}" placeholder="Ej. casa-garcia-9482" />
 
         <div class="row-gap" style="margin-top:14px;">
           <button type="submit" class="btn btn-primary" style="flex:1;">Guardar y conectar</button>
@@ -1654,7 +1389,6 @@
     renderCalendar();
     renderShopping();
     renderRecipes();
-    renderIdeas();
   }
 
   // ---------------- INICIO ----------------
