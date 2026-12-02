@@ -1,0 +1,1667 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#ea580c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Nuestra Cocina · Planificador Familiar</title>
+  <style>
+    :root {
+      --primary: #ea580c;
+      --primary-dark: #c2410c;
+      --primary-soft: #ffedd5;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --green: #16a34a;
+      --green-soft: #dcfce7;
+      --blue: #2563eb;
+      --blue-soft: #dbeafe;
+      --danger: #dc2626;
+      --radius: 16px;
+      --nav-h: 66px;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: calc(var(--nav-h) + 20px);
+      line-height: 1.4;
+    }
+
+    /* Header */
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: linear-gradient(135deg, #ea580c, #f97316);
+      color: #fff;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 2px 12px rgba(234, 88, 12, 0.25);
+    }
+    .brand { display: flex; flex-direction: column; }
+    .brand h1 { margin: 0; font-size: 1.15rem; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .sync-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.74rem;
+      background: rgba(255, 255, 255, 0.2);
+      padding: 3px 9px;
+      border-radius: 999px;
+      margin-top: 3px;
+      width: fit-content;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #fde047; }
+    .dot.online { background: #4ade80; box-shadow: 0 0 6px #4ade80; }
+    .dot.error { background: #f87171; }
+
+    .icon-btn {
+      background: rgba(255, 255, 255, 0.2);
+      border: none;
+      color: #fff;
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .icon-btn:active { transform: scale(0.96); }
+
+    /* Container & Views */
+    .container { max-width: 760px; margin: 0 auto; padding: 14px; }
+    .view { display: none; animation: fadeIn 0.18s ease; }
+    .view.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* Cards & Buttons */
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 14px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    .btn {
+      border: none;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-soft { background: var(--primary-soft); color: var(--primary-dark); }
+    .btn-ghost { background: #f1f5f9; color: var(--text); }
+    .btn-danger { background: #fee2e2; color: var(--danger); }
+    .btn-sm { padding: 6px 10px; font-size: 0.8rem; border-radius: 9px; }
+    .btn-block { width: 100%; }
+
+    /* Inputs */
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      background: #fff;
+      color: var(--text);
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.12);
+    }
+    label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted); margin-bottom: 5px; margin-top: 10px; }
+
+    /* Calendar View */
+    .week-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .week-title { font-weight: 700; font-size: 0.95rem; text-align: center; flex: 1; }
+    .day-strip {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .day-pill {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 8px 2px;
+      text-align: center;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .day-pill.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+      box-shadow: 0 4px 10px rgba(234, 88, 12, 0.25);
+    }
+    .day-pill.today:not(.active) {
+      border-color: var(--primary);
+      color: var(--primary-dark);
+    }
+    .day-pill .d-name { font-size: 0.68rem; text-transform: uppercase; font-weight: 600; opacity: 0.8; }
+    .day-pill .d-num { font-size: 1rem; font-weight: 700; }
+    .day-dots { display: flex; gap: 3px; height: 5px; margin-top: 2px; }
+    .day-dots span { width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: 0.7; }
+
+    .slot-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .slot-title { font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 6px; }
+    .entry-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 10px;
+      background: #f8fafc;
+      border-radius: 12px;
+      margin-top: 6px;
+      border: 1px solid #eef2f6;
+    }
+    .entry-main { flex: 1; min-width: 0; }
+    .entry-title { font-weight: 600; font-size: 0.92rem; word-break: break-word; }
+    .entry-title.done { text-decoration: line-through; color: var(--muted); }
+    .entry-meta { font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
+    .entry-link { color: var(--primary-dark); cursor: pointer; text-decoration: underline; text-decoration-style: dotted; }
+    .check-box {
+      width: 22px; height: 22px;
+      accent-color: var(--green);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* Shopping List */
+    .shop-add-grid { display: grid; grid-template-columns: 1fr 90px; gap: 8px; margin-bottom: 8px; }
+    .shop-cat-row { display: flex; gap: 8px; }
+    .shop-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 4px;
+      border-bottom: 1px solid var(--border);
+    }
+    .shop-item:last-child { border-bottom: none; }
+    .cat-tag {
+      font-size: 0.72rem;
+      background: #f1f5f9;
+      color: var(--muted);
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    /* Chips & Grids */
+    .chips {
+      display: flex;
+      gap: 7px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+      scrollbar-width: none;
+    }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip {
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #fff;
+      font-size: 0.82rem;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      color: var(--muted);
+    }
+    .chip.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    .recipes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 12px;
+    }
+    .recipe-card {
+      background: #fff;
+      border-radius: var(--radius);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+    }
+    .recipe-thumb {
+      width: 100%;
+      height: 125px;
+      object-fit: cover;
+      background: linear-gradient(135deg, #fed7aa, #ffedd5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2.2rem;
+    }
+    .recipe-body { padding: 10px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+    .recipe-name { font-weight: 700; font-size: 0.92rem; margin-bottom: 4px; }
+    .recipe-sub { font-size: 0.75rem; color: var(--muted); }
+
+    /* Bottom Navigation */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      height: var(--nav-h);
+      background: #fff;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      z-index: 40;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .nav-btn {
+      border: none;
+      background: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      position: relative;
+    }
+    .nav-btn.active { color: var(--primary); }
+    .nav-icon { font-size: 1.3rem; line-height: 1; }
+    .badge {
+      position: absolute;
+      top: 6px;
+      right: calc(50% - 22px);
+      background: var(--primary);
+      color: #fff;
+      font-size: 0.65rem;
+      padding: 1px 5px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+
+    /* Modal Bottom Sheet */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      z-index: 100;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      backdrop-filter: blur(2px);
+    }
+    .modal-overlay.open { display: flex; }
+    .modal-sheet {
+      background: #fff;
+      width: 100%;
+      max-width: 600px;
+      max-height: 90vh;
+      border-radius: 22px 22px 0 0;
+      padding: 18px 16px 26px;
+      overflow-y: auto;
+      animation: slideUp 0.2s ease;
+    }
+    @media (min-width: 640px) {
+      .modal-overlay { align-items: center; padding: 16px; }
+      .modal-sheet { border-radius: 22px; }
+    }
+    @keyframes slideUp { from { transform: translateY(30px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .modal-head h2 { margin: 0; font-size: 1.1rem; }
+    .close-x { background: #f1f5f9; border: none; width: 32px; height: 32px; border-radius: 50%; font-size: 1.1rem; cursor: pointer; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1e293b;
+      color: #fff;
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      z-index: 200;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.2);
+      white-space: nowrap;
+    }
+    .toast.show { opacity: 1; }
+
+    .empty-msg { text-align: center; color: var(--muted); font-size: 0.85rem; padding: 14px 6px; }
+    .row-gap { display: flex; gap: 8px; align-items: center; }
+    .guide-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 12px; font-size: 0.83rem; margin-top: 12px; }
+    .guide-box ol { padding-left: 18px; margin: 6px 0 0; }
+    .guide-box li { margin-bottom: 6px; }
+    .preview-img { width: 100%; max-height: 180px; object-fit: cover; border-radius: 12px; margin-top: 8px; border: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+
+<header class="app-header">
+  <div class="brand">
+    <h1>🍳 Nuestra Cocina</h1>
+    <div class="sync-pill" id="syncPill">
+      <span class="dot" id="syncDot"></span>
+      <span id="syncText">Modo local</span>
+    </div>
+  </div>
+  <button class="icon-btn" id="btnSettings">⚙️ Familia</button>
+</header>
+
+<main class="container">
+  <!-- 1. CALENDARIO -->
+  <section id="view-calendar" class="view active">
+    <div class="week-bar">
+      <button class="btn btn-ghost btn-sm" id="btnPrevWeek">◀</button>
+      <div class="week-title" id="weekTitle">Semana</div>
+      <button class="btn btn-soft btn-sm" id="btnToday">Hoy</button>
+      <button class="btn btn-ghost btn-sm" id="btnNextWeek">▶</button>
+    </div>
+
+    <div class="day-strip" id="dayStrip"></div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <h2 id="selectedDayTitle" style="margin:0; font-size:1.05rem;">Hoy</h2>
+    </div>
+
+    <div id="calendarSlots"></div>
+  </section>
+
+  <!-- 2. LISTA DE LA COMPRA -->
+  <section id="view-shopping" class="view">
+    <div class="card">
+      <form id="shopForm">
+        <div class="shop-add-grid">
+          <input type="text" id="shopInput" placeholder="¿Qué hace falta comprar?" required />
+          <input type="text" id="shopQty" placeholder="Cant. (opc)" />
+        </div>
+        <div class="shop-cat-row">
+          <select id="shopCat">
+            <option value="🥦 Fruta y Verdura">🥦 Fruta y Verdura</option>
+            <option value="🥩 Carne y Pescado">🥩 Carne y Pescado</option>
+            <option value="🥛 Lácteos y Nevera">🥛 Lácteos y Nevera</option>
+            <option value="🥫 Despensa">🥫 Despensa</option>
+            <option value="🥖 Panadería">🥖 Panadería</option>
+            <option value="🧼 Hogar">🧼 Hogar</option>
+            <option value="📦 Otros">📦 Otros</option>
+          </select>
+          <button type="submit" class="btn btn-primary" style="white-space:nowrap;">+ Añadir</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <strong>Pendiente por comprar</strong>
+        <span id="pendingCount" style="font-size:0.8rem; color:var(--muted);">0 artículos</span>
+      </div>
+      <div id="shopPendingList"></div>
+    </div>
+
+    <div class="card" id="shopDoneCard" style="display:none;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <strong style="color:var(--muted);">En el carrito / Comprado</strong>
+        <button class="btn btn-danger btn-sm" id="btnClearDone">Limpiar comprados</button>
+      </div>
+      <div id="shopDoneList"></div>
+    </div>
+  </section>
+
+  <!-- 3. REPOSITORIO DE RECETAS -->
+  <section id="view-recipes" class="view">
+    <div class="row-gap" style="margin-bottom:10px;">
+      <input type="search" id="recipeSearch" placeholder="Buscar receta o ingrediente..." />
+      <button class="btn btn-primary" id="btnNewRecipe" style="white-space:nowrap;">+ Nueva</button>
+    </div>
+    <div class="chips" id="recipeCatChips"></div>
+    <div class="recipes-grid" id="recipesGrid"></div>
+  </section>
+
+  <!-- 4. IDEAS DE RECETAS -->
+  <section id="view-ideas" class="view">
+    <div class="card">
+      <div class="row-gap" style="margin-bottom:10px;">
+        <button class="btn btn-primary btn-sm" id="btnIdeaModeLocal" style="flex:1;">🇪🇸 Caseras</button>
+        <button class="btn btn-ghost btn-sm" id="btnIdeaModeApi" style="flex:1;">🌍 Buscar Online</button>
+      </div>
+
+      <div id="ideaApiControls" style="display:none;">
+        <div class="row-gap" style="margin-bottom:8px;">
+          <input type="search" id="ideaSearchInput" placeholder="Ingrediente o plato en inglés (ej. chicken, pasta)..." />
+          <button class="btn btn-primary btn-sm" id="btnIdeaSearch">Buscar</button>
+        </div>
+        <div class="row-gap">
+          <select id="ideaOnlineCat">
+            <option value="">Categoría online...</option>
+            <option value="Chicken">Pollo (Chicken)</option>
+            <option value="Pasta">Pasta</option>
+            <option value="Seafood">Pescado/Marisco (Seafood)</option>
+            <option value="Vegetarian">Vegetariano</option>
+            <option value="Breakfast">Desayunos</option>
+            <option value="Dessert">Postres</option>
+          </select>
+          <button class="btn btn-soft btn-sm" id="btnIdeaRandom" style="white-space:nowrap;">🎲 ¡Sorpréndeme!</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="recipes-grid" id="ideasGrid"></div>
+  </section>
+</main>
+
+<!-- Bottom Navigation -->
+<nav class="bottom-nav">
+  <button class="nav-btn active" data-tab="calendar">
+    <span class="nav-icon">📅</span><span>Calendario</span>
+  </button>
+  <button class="nav-btn" data-tab="shopping">
+    <span class="nav-icon">🛒</span><span>Compra</span>
+    <span class="badge" id="shopBadge" style="display:none;">0</span>
+  </button>
+  <button class="nav-btn" data-tab="recipes">
+    <span class="nav-icon">📖</span><span>Recetas</span>
+  </button>
+  <button class="nav-btn" data-tab="ideas">
+    <span class="nav-icon">💡</span><span>Ideas</span>
+  </button>
+</nav>
+
+<!-- Modal -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal-sheet" id="modalSheet"></div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  // ---------------- CONSTANTES ----------------
+  const CATEGORIES = ['Todas', 'Desayunos', 'Entrantes', 'Primeros', 'Carnes', 'Pescados', 'Pasta y Arroz', 'Verduras', 'Postres', 'Otros'];
+  const SLOTS = [
+    { key: 'desayuno', label: 'Desayuno', icon: '☀️' },
+    { key: 'comida',   label: 'Comida',   icon: '🍽️' },
+    { key: 'cena',     label: 'Cena',     icon: '🌙' },
+    { key: 'tareas',   label: 'Tareas y recordatorios', icon: '⏰' }
+  ];
+
+  const BUILTIN_IDEAS = [
+    {
+      title: 'Lentejas estofadas caseras',
+      category: 'Primeros',
+      time: '45 min',
+      image: '',
+      ingredients: ['300g lentejas pardinas', '1 zanahoria', '1 patata', '1 cebolla', '1 diente de ajo', '1 chorizo o pimentón dulce', 'Aceite de oliva y sal'],
+      steps: '1. Pica la cebolla, el ajo y la zanahoria.\n2. Sofríe en la olla con aceite de oliva 5 min.\n3. Añade pimentón, las lentejas lavadas, la patata chascada y cubre con agua.\n4. Cuece a fuego medio-bajo 35-40 minutos hasta que estén tiernas.'
+    },
+    {
+      title: 'Tortilla de patatas jugosa',
+      category: 'Entrantes',
+      time: '30 min',
+      image: '',
+      ingredients: ['4 patatas medianas', '5 huevos', '1/2 cebolla (opcional)', 'Aceite de oliva virgen', 'Sal'],
+      steps: '1. Pela y corta las patatas en láminas finas y la cebolla en juliana.\n2. Fríe a fuego medio-suave hasta que estén blandas.\n3. Escurre el aceite y mezcla con los huevos batidos y sal.\n4. Cuaja en la sartén 2 min por cada lado.'
+    },
+    {
+      title: 'Pollo al horno con patatas y limón',
+      category: 'Carnes',
+      time: '55 min',
+      image: '',
+      ingredients: ['4 muslos de pollo', '3 patatas', '1 limón', '2 dientes de ajo', 'Tomillo o romero', 'Aceite, sal y pimienta'],
+      steps: '1. Precalienta el horno a 200°C.\n2. Corta las patatas en rodajas en la base de la bandeja.\n3. Coloca el pollo encima con ajo, zumo de limón, especias y aceite.\n4. Hornea 45-50 minutos.'
+    },
+    {
+      title: 'Salmón a la plancha con brócoli',
+      category: 'Pescados',
+      time: '20 min',
+      image: '',
+      ingredients: ['2 lomos de salmón', '1 brócoli pequeño', '1 diente de ajo', 'Aceite de oliva, sal y limón'],
+      steps: '1. Cuece el brócoli al vapor o en agua 5-6 minutos.\n2. Marca el salmón en la sartén empezando por el lado de la piel 3 min.\n3. Dale la vuelta 2 min más y sirve con el brócoli salteado con ajo.'
+    },
+    {
+      title: 'Porridge de avena y plátano',
+      category: 'Desayunos',
+      time: '10 min',
+      image: '',
+      ingredients: ['50g copos de avena', '250ml leche o bebida vegetal', '1 plátano', 'Canela al gusto', 'Un puñado de nueces'],
+      steps: '1. Calienta la leche con la avena y canela a fuego medio 5 minutos removiendo.\n2. Sirve en un bol con el plátano en rodajas y las nueces por encima.'
+    },
+    {
+      title: 'Crema de calabacín y puerro',
+      category: 'Verduras',
+      time: '25 min',
+      image: '',
+      ingredients: ['2 calabacines', '1 puerro', '1 patata pequeña', '2 quesitos (opcional)', 'Aceite de oliva y sal'],
+      steps: '1. Rehoga el puerro picado 5 minutos.\n2. Añade el calabacín y la patata en trozos, cubre justo con agua y sal.\n3. Cuece 15 min y tritura con los quesitos hasta que quede fina.'
+    },
+    {
+      title: 'Espaguetis a la carbonara tradicional',
+      category: 'Pasta y Arroz',
+      time: '20 min',
+      image: '',
+      ingredients: ['250g espaguetis', '100g guanciale o bacon', '2 yemas + 1 huevo', '60g queso parmesano o pecorino', 'Pimienta negra'],
+      steps: '1. Cuece la pasta en agua con sal.\n2. Dora el bacon sin aceite.\n3. Bate los huevos con el queso y abundante pimienta.\n4. Fuera del fuego mezcla la pasta caliente con el huevo y un chorrito de agua de cocción.'
+    },
+    {
+      title: 'Garbanzos salteados con espinacas',
+      category: 'Primeros',
+      time: '15 min',
+      image: '',
+      ingredients: ['1 bote garbanzos cocidos', '200g espinacas frescas', '2 dientes de ajo', '1 cdta pimentón', '1 huevo cocido (opcional)'],
+      steps: '1. Dora los ajos laminados en aceite.\n2. Añade las espinacas hasta que reduzcan.\n3. Incorpora pimentón y los garbanzos escurridos. Saltea 5 minutos y sirve.'
+    }
+  ];
+
+  // ---------------- ESTADO Y ALMACENAMIENTO ----------------
+  const LOCAL_KEY = 'nuestra_cocina_data_v1';
+  const CFG_KEY = 'nuestra_cocina_cfg_v1';
+
+  let cfg = {
+    userName: 'Yo',
+    dbUrl: '',
+    houseCode: ''
+  };
+
+  let data = {
+    calendar: {},
+    shopping: {},
+    recipes: {}
+  };
+
+  let state = {
+    activeTab: 'calendar',
+    weekOffset: 0,
+    selectedDate: toDateKey(new Date()),
+    recipeCat: 'Todas',
+    recipeSearch: '',
+    ideaMode: 'local',
+    ideaResults: BUILTIN_IDEAS
+  };
+
+  let sse = null;
+
+  // ---------------- UTILIDADES ----------------
+  function uid() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+  function esc(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+  function toDateKey(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+  function parseDateKey(key) {
+    const [y, m, d] = key.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+  function getMonday(baseDate, weekOffset = 0) {
+    const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
+    const day = d.getDay(); // 0=Dom..6=Sab
+    const diff = (day === 0 ? -6 : 1 - day) + weekOffset * 7;
+    d.setDate(d.getDate() + diff);
+    return d;
+  }
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  function sanitizeDbUrl(url) {
+    let u = (url || '').trim();
+    // Si pegó el snippet de firebaseConfig, extraemos databaseURL
+    const match = u.match(/databaseURL["']?\s*:\s*["']([^"']+)["']/i);
+    if (match) u = match[1];
+    return u.replace(/\/+$/, '');
+  }
+
+  function sanitizeHouse(code) {
+    return (code || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
+  }
+
+  // ---------------- PERSISTENCIA + FIREBASE REST/SSE ----------------
+  function saveLocal() {
+    try { localStorage.setItem(LOCAL_KEY, JSON.stringify(data)); } catch (e) {}
+  }
+  function saveCfg() {
+    localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+  }
+
+  function isCloudEnabled() {
+    return Boolean(cfg.dbUrl && cfg.houseCode);
+  }
+
+  function setSyncUI(status, text) {
+    const dot = document.getElementById('syncDot');
+    const lbl = document.getElementById('syncText');
+    dot.className = 'dot' + (status === 'online' ? ' online' : status === 'error' ? ' error' : '');
+    lbl.textContent = text;
+  }
+
+  function cloudBaseUrl() {
+    return `${cfg.dbUrl}/casas/${cfg.houseCode}`;
+  }
+
+  async function cloudWrite(path, method, payload) {
+    if (!isCloudEnabled()) return;
+    try {
+      const res = await fetch(`${cloudBaseUrl()}/${path}.json`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: payload === undefined ? undefined : JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+    } catch (err) {
+      toast('⚠️ Error al sincronizar con la nube');
+      setSyncUI('error', 'Sin conexión');
+    }
+  }
+
+  function applySseUpdate(path, val, isPatch) {
+    const parts = path.split('/').filter(Boolean);
+    if (parts.length === 0) {
+      if (isPatch && val && typeof val === 'object') {
+        Object.assign(data, val);
+      } else {
+        data = val || { calendar: {}, shopping: {}, recipes: {} };
+      }
+    } else {
+      let curr = data;
+      for (let i = 0; i < parts.length - 1; i++) {
+        if (!curr[parts[i]] || typeof curr[parts[i]] !== 'object') curr[parts[i]] = {};
+        curr = curr[parts[i]];
+      }
+      const last = parts[parts.length - 1];
+      if (val === null) {
+        delete curr[last];
+      } else if (isPatch && typeof val === 'object' && !Array.isArray(val)) {
+        curr[last] = Object.assign({}, curr[last] || {}, val);
+      } else {
+        curr[last] = val;
+      }
+    }
+    data.calendar = data.calendar || {};
+    data.shopping = data.shopping || {};
+    data.recipes = data.recipes || {};
+    saveLocal();
+    renderAll();
+  }
+
+  async function connectCloud(pushLocalIfEmpty = false) {
+    if (sse) { sse.close(); sse = null; }
+    if (!isCloudEnabled()) {
+      setSyncUI('local', 'Modo local');
+      return;
+    }
+
+    setSyncUI('connecting', 'Conectando...');
+    try {
+      const checkRes = await fetch(`${cloudBaseUrl()}.json`);
+      if (!checkRes.ok) throw new Error('No se pudo acceder a Firebase');
+      const existing = await checkRes.json();
+
+      if (existing === null && pushLocalIfEmpty) {
+        await cloudWrite('', 'PUT', data);
+      } else if (existing) {
+        data = {
+          calendar: existing.calendar || {},
+          shopping: existing.shopping || {},
+          recipes: existing.recipes || {}
+        };
+        saveLocal();
+        renderAll();
+      }
+
+      sse = new EventSource(`${cloudBaseUrl()}.json`);
+      sse.addEventListener('put', (e) => {
+        const msg = JSON.parse(e.data);
+        applySseUpdate(msg.path, msg.data, false);
+        setSyncUI('online', `En vivo · ${cfg.houseCode}`);
+      });
+      sse.addEventListener('patch', (e) => {
+        const msg = JSON.parse(e.data);
+        applySseUpdate(msg.path, msg.data, true);
+        setSyncUI('online', `En vivo · ${cfg.houseCode}`);
+      });
+      sse.addEventListener('cancel', () => {
+        setSyncUI('error', 'Permiso denegado');
+        toast('Firebase rechazó el acceso. Revisa las reglas.');
+      });
+      sse.onerror = () => {
+        setSyncUI('error', 'Reconectando...');
+      };
+      setSyncUI('online', `En vivo · ${cfg.houseCode}`);
+    } catch (err) {
+      setSyncUI('error', 'Error Firebase');
+      toast('No se pudo conectar a Firebase. Revisa la URL.');
+    }
+  }
+
+  function initData() {
+    // Cargar parámetros de invitación ?db=...&casa=...
+    const params = new URLSearchParams(location.search);
+    const savedCfg = localStorage.getItem(CFG_KEY);
+    if (savedCfg) {
+      try { cfg = Object.assign(cfg, JSON.parse(savedCfg)); } catch (e) {}
+    }
+    if (params.get('db') && params.get('casa')) {
+      cfg.dbUrl = sanitizeDbUrl(params.get('db'));
+      cfg.houseCode = sanitizeHouse(params.get('casa'));
+      saveCfg();
+      history.replaceState({}, '', location.pathname);
+      toast(`🏠 Conectado a la casa "${cfg.houseCode}"`);
+    }
+
+    const saved = localStorage.getItem(LOCAL_KEY);
+    if (saved) {
+      try { data = JSON.parse(saved); } catch (e) {}
+    } else {
+      // Datos iniciales de ejemplo
+      const r1 = uid(), r2 = uid();
+      data.recipes[r1] = {
+        title: 'Lentejas de la abuela',
+        category: 'Primeros',
+        time: '45 min',
+        image: '',
+        ingredients: ['300g lentejas pardinas', '1 zanahoria', '1 patata', '1 cebolla', '1 cdta pimentón'],
+        steps: '1. Sofríe la cebolla y zanahoria.\n2. Añade pimentón, lentejas y patata.\n3. Cubre con agua y cuece 40 minutos.',
+        author: 'Casa'
+      };
+      data.recipes[r2] = {
+        title: 'Tostadas de aguacate y huevo',
+        category: 'Desayunos',
+        time: '10 min',
+        image: '',
+        ingredients: ['2 rebanadas de pan', '1/2 aguacate', '2 huevos', 'Sal y pimienta'],
+        steps: '1. Tuesta el pan.\n2. Unta el aguacate machacado.\n3. Pon encima el huevo a la plancha.',
+        author: 'Casa'
+      };
+      const todayKey = toDateKey(new Date());
+      data.calendar[todayKey] = {
+        desayuno: { [uid()]: { title: 'Tostadas de aguacate y huevo', recipeId: r2, author: 'Casa' } },
+        comida: { [uid()]: { title: 'Lentejas de la abuela', recipeId: r1, author: 'Casa' } },
+        tareas: { [uid()]: { text: 'Poner garbanzos en remojo para mañana', time: '21:30', done: false, author: 'Casa' } }
+      };
+      data.shopping[uid()] = { text: 'Leche entera', qty: '6 bricks', cat: '🥛 Lácteos y Nevera', done: false, author: 'Casa' };
+      data.shopping[uid()] = { text: 'Tomates maduros', qty: '1 kg', cat: '🥦 Fruta y Verdura', done: false, author: 'Casa' };
+      saveLocal();
+    }
+    data.calendar = data.calendar || {};
+    data.shopping = data.shopping || {};
+    data.recipes = data.recipes || {};
+  }
+
+  // ---------------- NAVEGACIÓN ----------------
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.activeTab = btn.dataset.tab;
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + state.activeTab));
+      renderAll();
+    });
+  });
+
+  // ---------------- RENDER CALENDARIO ----------------
+  function renderCalendar() {
+    const mon = getMonday(new Date(), state.weekOffset);
+    const sun = new Date(mon);
+    sun.setDate(sun.getDate() + 6);
+
+    const fmtShort = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' });
+    document.getElementById('weekTitle').textContent = `${fmtShort.format(mon)} – ${fmtShort.format(sun)}`;
+
+    const dayNames = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    const todayKey = toDateKey(new Date());
+    const strip = document.getElementById('dayStrip');
+    strip.innerHTML = '';
+
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(mon);
+      d.setDate(mon.getDate() + i);
+      const key = toDateKey(d);
+      const dayData = data.calendar[key] || {};
+      const hasMeals = ['desayuno', 'comida', 'cena'].some(s => dayData[s] && Object.keys(dayData[s]).length > 0);
+      const hasTasks = dayData.tareas && Object.keys(dayData.tareas).length > 0;
+
+      const pill = document.createElement('div');
+      pill.className = 'day-pill' + (key === state.selectedDate ? ' active' : '') + (key === todayKey ? ' today' : '');
+      pill.innerHTML = `
+        <span class="d-name">${dayNames[i]}</span>
+        <span class="d-num">${d.getDate()}</span>
+        <div class="day-dots">
+          ${hasMeals ? '<span></span>' : ''}
+          ${hasTasks ? '<span style="opacity:0.45"></span>' : ''}
+        </div>
+      `;
+      pill.onclick = () => { state.selectedDate = key; renderCalendar(); };
+      strip.appendChild(pill);
+    }
+
+    const selDateObj = parseDateKey(state.selectedDate);
+    const fmtLong = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+    const titleStr = fmtLong.format(selDateObj);
+    document.getElementById('selectedDayTitle').textContent =
+      (state.selectedDate === todayKey ? 'Hoy · ' : '') + titleStr.charAt(0).toUpperCase() + titleStr.slice(1);
+
+    const dayObj = data.calendar[state.selectedDate] || {};
+    const slotsEl = document.getElementById('calendarSlots');
+    slotsEl.innerHTML = '';
+
+    SLOTS.forEach(slot => {
+      const entries = dayObj[slot.key] || {};
+      const keys = Object.keys(entries);
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <div class="slot-header">
+          <div class="slot-title">${slot.icon} ${slot.label}</div>
+          <button class="btn btn-soft btn-sm" data-add-slot="${slot.key}">+ Añadir</button>
+        </div>
+      `;
+
+      if (keys.length === 0) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'font-size:0.82rem; color:var(--muted); padding:2px 0;';
+        empty.textContent = slot.key === 'tareas' ? 'Sin tareas programadas' : 'Nada programado aún';
+        card.appendChild(empty);
+      } else {
+        keys.forEach(id => {
+          const item = entries[id];
+          const row = document.createElement('div');
+          row.className = 'entry-item';
+
+          if (slot.key === 'tareas') {
+            row.innerHTML = `
+              <input type="checkbox" class="check-box" ${item.done ? 'checked' : ''} />
+              <div class="entry-main">
+                <div class="entry-title ${item.done ? 'done' : ''}">${esc(item.text)}</div>
+                <div class="entry-meta">${item.time ? '🕒 ' + esc(item.time) + ' · ' : ''}por ${esc(item.author || 'Casa')}</div>
+              </div>
+              <button class="btn btn-ghost btn-sm" title="Eliminar">✕</button>
+            `;
+            row.querySelector('input').onchange = (e) => {
+              item.done = e.target.checked;
+              saveLocal();
+              cloudWrite(`calendar/${state.selectedDate}/tareas/${id}`, 'PATCH', { done: item.done });
+              renderCalendar();
+            };
+          } else {
+            const hasRecipe = item.recipeId && data.recipes[item.recipeId];
+            row.innerHTML = `
+              <div class="entry-main">
+                <div class="entry-title ${hasRecipe ? 'entry-link' : ''}">${hasRecipe ? '📖 ' : ''}${esc(item.title)}</div>
+                <div class="entry-meta">por ${esc(item.author || 'Casa')}</div>
+              </div>
+              <button class="btn btn-ghost btn-sm" title="Eliminar">✕</button>
+            `;
+            if (hasRecipe) {
+              row.querySelector('.entry-title').onclick = () => openRecipeDetail(item.recipeId);
+            }
+          }
+
+          row.querySelector('button').onclick = () => {
+            delete data.calendar[state.selectedDate][slot.key][id];
+            saveLocal();
+            cloudWrite(`calendar/${state.selectedDate}/${slot.key}/${id}`, 'DELETE');
+            renderCalendar();
+          };
+          card.appendChild(row);
+        });
+      }
+
+      card.querySelector('[data-add-slot]').onclick = () => openAddCalendarModal(state.selectedDate, slot.key);
+      slotsEl.appendChild(card);
+    });
+  }
+
+  document.getElementById('btnPrevWeek').onclick = () => {
+    state.weekOffset--;
+    state.selectedDate = toDateKey(getMonday(new Date(), state.weekOffset));
+    renderCalendar();
+  };
+  document.getElementById('btnNextWeek').onclick = () => {
+    state.weekOffset++;
+    state.selectedDate = toDateKey(getMonday(new Date(), state.weekOffset));
+    renderCalendar();
+  };
+  document.getElementById('btnToday').onclick = () => {
+    state.weekOffset = 0;
+    state.selectedDate = toDateKey(new Date());
+    renderCalendar();
+  };
+
+  // ---------------- RENDER LISTA DE LA COMPRA ----------------
+  function renderShopping() {
+    const items = Object.entries(data.shopping || {});
+    const pending = items.filter(([, v]) => !v.done).sort((a, b) => (a[1].cat || '').localeCompare(b[1].cat || ''));
+    const done = items.filter(([, v]) => v.done);
+
+    const badge = document.getElementById('shopBadge');
+    badge.textContent = pending.length;
+    badge.style.display = pending.length > 0 ? 'inline-block' : 'none';
+    document.getElementById('pendingCount').textContent = `${pending.length} artículo${pending.length === 1 ? '' : 's'}`;
+
+    const pendingEl = document.getElementById('shopPendingList');
+    pendingEl.innerHTML = pending.length ? '' : '<div class="empty-msg">¡Lista vacía! No hace falta comprar nada.</div>';
+    pending.forEach(([id, item]) => pendingEl.appendChild(buildShopRow(id, item)));
+
+    const doneCard = document.getElementById('shopDoneCard');
+    const doneEl = document.getElementById('shopDoneList');
+    doneCard.style.display = done.length ? 'block' : 'none';
+    doneEl.innerHTML = '';
+    done.forEach(([id, item]) => doneEl.appendChild(buildShopRow(id, item)));
+  }
+
+  function buildShopRow(id, item) {
+    const row = document.createElement('div');
+    row.className = 'shop-item';
+    row.innerHTML = `
+      <input type="checkbox" class="check-box" ${item.done ? 'checked' : ''} />
+      <div class="entry-main">
+        <div class="entry-title ${item.done ? 'done' : ''}">
+          ${esc(item.text)} ${item.qty ? `<span style="color:var(--primary-dark); font-weight:600;">(${esc(item.qty)})</span>` : ''}
+        </div>
+        <div class="entry-meta">
+          <span class="cat-tag">${esc(item.cat || '📦 Otros')}</span> · por ${esc(item.author || 'Casa')}
+        </div>
+      </div>
+      <button class="btn btn-ghost btn-sm">✕</button>
+    `;
+    row.querySelector('input').onchange = (e) => {
+      item.done = e.target.checked;
+      saveLocal();
+      cloudWrite(`shopping/${id}`, 'PATCH', { done: item.done });
+      renderShopping();
+    };
+    row.querySelector('button').onclick = () => {
+      delete data.shopping[id];
+      saveLocal();
+      cloudWrite(`shopping/${id}`, 'DELETE');
+      renderShopping();
+    };
+    return row;
+  }
+
+  document.getElementById('shopForm').onsubmit = (e) => {
+    e.preventDefault();
+    const text = document.getElementById('shopInput').value.trim();
+    if (!text) return;
+    const id = uid();
+    const item = {
+      text,
+      qty: document.getElementById('shopQty').value.trim(),
+      cat: document.getElementById('shopCat').value,
+      done: false,
+      author: cfg.userName || 'Yo'
+    };
+    data.shopping[id] = item;
+    saveLocal();
+    cloudWrite(`shopping/${id}`, 'PUT', item);
+    document.getElementById('shopInput').value = '';
+    document.getElementById('shopQty').value = '';
+    renderShopping();
+  };
+
+  document.getElementById('btnClearDone').onclick = () => {
+    Object.entries(data.shopping).forEach(([id, item]) => {
+      if (item.done) {
+        delete data.shopping[id];
+        cloudWrite(`shopping/${id}`, 'DELETE');
+      }
+    });
+    saveLocal();
+    renderShopping();
+    toast('Artículos comprados eliminados');
+  };
+
+  // ---------------- RENDER RECETAS ----------------
+  function renderRecipes() {
+    const chipsEl = document.getElementById('recipeCatChips');
+    chipsEl.innerHTML = '';
+    CATEGORIES.forEach(c => {
+      const chip = document.createElement('button');
+      chip.className = 'chip' + (state.recipeCat === c ? ' active' : '');
+      chip.textContent = c;
+      chip.onclick = () => { state.recipeCat = c; renderRecipes(); };
+      chipsEl.appendChild(chip);
+    });
+
+    const q = state.recipeSearch.toLowerCase();
+    const list = Object.entries(data.recipes || {}).filter(([, r]) => {
+      const matchCat = state.recipeCat === 'Todas' || r.category === state.recipeCat;
+      const ingText = (r.ingredients || []).join(' ').toLowerCase();
+      const matchQ = !q || r.title.toLowerCase().includes(q) || ingText.includes(q);
+      return matchCat && matchQ;
+    });
+
+    const grid = document.getElementById('recipesGrid');
+    grid.innerHTML = '';
+    if (list.length === 0) {
+      grid.innerHTML = '<div class="empty-msg" style="grid-column:1/-1;">No hay recetas aquí todavía. ¡Crea una o guarda desde Ideas!</div>';
+      return;
+    }
+
+    list.forEach(([id, r]) => {
+      const card = document.createElement('div');
+      card.className = 'recipe-card';
+      card.innerHTML = `
+        ${r.image
+          ? `<img class="recipe-thumb" src="${esc(r.image)}" alt="${esc(r.title)}" loading="lazy" />`
+          : `<div class="recipe-thumb">🍲</div>`}
+        <div class="recipe-body">
+          <div class="recipe-name">${esc(r.title)}</div>
+          <div class="recipe-sub">${esc(r.category)}${r.time ? ' · ⏱️ ' + esc(r.time) : ''}</div>
+        </div>
+      `;
+      card.onclick = () => openRecipeDetail(id);
+      grid.appendChild(card);
+    });
+  }
+
+  document.getElementById('recipeSearch').oninput = (e) => {
+    state.recipeSearch = e.target.value;
+    renderRecipes();
+  };
+  document.getElementById('btnNewRecipe').onclick = () => openRecipeForm();
+
+  // ---------------- RENDER IDEAS ----------------
+  function renderIdeas() {
+    document.getElementById('btnIdeaModeLocal').className = 'btn btn-sm ' + (state.ideaMode === 'local' ? 'btn-primary' : 'btn-ghost');
+    document.getElementById('btnIdeaModeApi').className = 'btn btn-sm ' + (state.ideaMode === 'api' ? 'btn-primary' : 'btn-ghost');
+    document.getElementById('ideaApiControls').style.display = state.ideaMode === 'api' ? 'block' : 'none';
+
+    const grid = document.getElementById('ideasGrid');
+    grid.innerHTML = '';
+    const list = state.ideaMode === 'local' ? BUILTIN_IDEAS : state.ideaResults;
+
+    if (!list || list.length === 0) {
+      grid.innerHTML = '<div class="empty-msg" style="grid-column:1/-1;">Prueba a buscar algo como "chicken", "pasta" o pulsa ¡Sorpréndeme!</div>';
+      return;
+    }
+
+    list.forEach((idea) => {
+      const card = document.createElement('div');
+      card.className = 'recipe-card';
+      card.innerHTML = `
+        ${idea.image
+          ? `<img class="recipe-thumb" src="${esc(idea.image)}" alt="${esc(idea.title)}" loading="lazy" />`
+          : `<div class="recipe-thumb">💡</div>`}
+        <div class="recipe-body">
+          <div class="recipe-name">${esc(idea.title)}</div>
+          <div class="recipe-sub">${esc(idea.category || 'Idea')}</div>
+        </div>
+      `;
+      card.onclick = () => openIdeaDetail(idea);
+      grid.appendChild(card);
+    });
+  }
+
+  document.getElementById('btnIdeaModeLocal').onclick = () => { state.ideaMode = 'local'; renderIdeas(); };
+  document.getElementById('btnIdeaModeApi').onclick = () => {
+    state.ideaMode = 'api';
+    if (state.ideaResults === BUILTIN_IDEAS) fetchRandomIdea();
+    else renderIdeas();
+  };
+
+  function mapMealDb(meal) {
+    const ingredients = [];
+    for (let i = 1; i <= 20; i++) {
+      const ing = (meal['strIngredient' + i] || '').trim();
+      const mea = (meal['strMeasure' + i] || '').trim();
+      if (ing) ingredients.push(mea ? `${mea} ${ing}` : ing);
+    }
+    const catMap = { Chicken: 'Carnes', Beef: 'Carnes', Pork: 'Carnes', Lamb: 'Carnes', Seafood: 'Pescados', Pasta: 'Pasta y Arroz', Vegetarian: 'Verduras', Vegan: 'Verduras', Breakfast: 'Desayunos', Dessert: 'Postres', Starter: 'Entrantes' };
+    return {
+      idMeal: meal.idMeal,
+      title: meal.strMeal,
+      category: catMap[meal.strCategory] || 'Otros',
+      time: '',
+      image: meal.strMealThumb || '',
+      ingredients,
+      steps: meal.strInstructions || ''
+    };
+  }
+
+  async function fetchIdeas(url) {
+    const grid = document.getElementById('ideasGrid');
+    grid.innerHTML = '<div class="empty-msg" style="grid-column:1/-1;">Buscando ideas deliciosas...</div>';
+    try {
+      const res = await fetch(url);
+      const json = await res.json();
+      if (!json.meals) {
+        state.ideaResults = [];
+      } else {
+        state.ideaResults = json.meals.slice(0, 12).map(mapMealDb);
+      }
+      renderIdeas();
+    } catch (e) {
+      grid.innerHTML = '<div class="empty-msg" style="grid-column:1/-1;">Error al consultar ideas online.</div>';
+    }
+  }
+
+  async function fetchRandomIdea() {
+    await fetchIdeas('https://www.themealdb.com/api/json/v1/1/random.php');
+  }
+
+  document.getElementById('btnIdeaRandom').onclick = fetchRandomIdea;
+  document.getElementById('btnIdeaSearch').onclick = () => {
+    const q = document.getElementById('ideaSearchInput').value.trim();
+    if (q) fetchIdeas(`https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(q)}`);
+  };
+  document.getElementById('ideaOnlineCat').onchange = async (e) => {
+    const c = e.target.value;
+    if (!c) return;
+    const grid = document.getElementById('ideasGrid');
+    grid.innerHTML = '<div class="empty-msg" style="grid-column:1/-1;">Cargando categoría...</div>';
+    try {
+      const res = await fetch(`https://www.themealdb.com/api/json/v1/1/filter.php?c=${encodeURIComponent(c)}`);
+      const json = await res.json();
+      state.ideaResults = (json.meals || []).slice(0, 12).map(m => ({
+        idMeal: m.idMeal,
+        title: m.strMeal,
+        category: c,
+        image: m.strMealThumb,
+        needsLookup: true
+      }));
+      renderIdeas();
+    } catch (err) {
+      grid.innerHTML = '<div class="empty-msg" style="grid-column:1/-1;">Error al cargar categoría.</div>';
+    }
+  };
+
+  // ---------------- MODALES ----------------
+  const overlay = document.getElementById('modalOverlay');
+  const sheet = document.getElementById('modalSheet');
+
+  function openModal(html) {
+    sheet.innerHTML = html;
+    overlay.classList.add('open');
+    const closeBtn = sheet.querySelector('[data-close-modal]');
+    if (closeBtn) closeBtn.onclick = closeModal;
+  }
+  function closeModal() {
+    overlay.classList.remove('open');
+    sheet.innerHTML = '';
+  }
+  overlay.onclick = (e) => { if (e.target === overlay) closeModal(); };
+
+  function openAddCalendarModal(dateKey, slotKey) {
+    const slotInfo = SLOTS.find(s => s.key === slotKey);
+    const isTask = slotKey === 'tareas';
+    const recipeOptions = Object.entries(data.recipes || {})
+      .sort((a, b) => a[1].title.localeCompare(b[1].title))
+      .map(([id, r]) => `<option value="${esc(id)}">${esc(r.title)} (${esc(r.category)})</option>`)
+      .join('');
+
+    openModal(`
+      <div class="modal-head">
+        <h2>${slotInfo.icon} Añadir a ${slotInfo.label}</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <form id="calAddForm">
+        ${isTask ? `
+          <label>Tarea o recordatorio</label>
+          <input type="text" id="calTaskText" placeholder="Ej. Poner garbanzos en agua" required />
+          <label>Hora aproximada (opcional)</label>
+          <input type="time" id="calTaskTime" />
+        ` : `
+          <label>Elegir receta guardada (opcional)</label>
+          <select id="calRecipePick">
+            <option value="">-- Escribir comida libre abajo --</option>
+            ${recipeOptions}
+          </select>
+          <label>O escribe qué vais a comer</label>
+          <input type="text" id="calMealTitle" placeholder="Ej. Tortilla francesa con ensalada" />
+        `}
+        <div style="margin-top:16px;">
+          <button type="submit" class="btn btn-primary btn-block">Guardar en el calendario</button>
+        </div>
+      </form>
+    `);
+
+    if (!isTask) {
+      const sel = document.getElementById('calRecipePick');
+      const inp = document.getElementById('calMealTitle');
+      sel.onchange = () => {
+        if (sel.value && data.recipes[sel.value]) {
+          inp.value = data.recipes[sel.value].title;
+        }
+      };
+    }
+
+    document.getElementById('calAddForm').onsubmit = (e) => {
+      e.preventDefault();
+      const id = uid();
+      data.calendar[dateKey] = data.calendar[dateKey] || {};
+      data.calendar[dateKey][slotKey] = data.calendar[dateKey][slotKey] || {};
+
+      let entry;
+      if (isTask) {
+        const text = document.getElementById('calTaskText').value.trim();
+        if (!text) return;
+        entry = {
+          text,
+          time: document.getElementById('calTaskTime').value,
+          done: false,
+          author: cfg.userName || 'Yo'
+        };
+      } else {
+        const recipeId = document.getElementById('calRecipePick').value;
+        const title = document.getElementById('calMealTitle').value.trim() || (recipeId && data.recipes[recipeId]?.title);
+        if (!title) { toast('Escribe un plato o elige una receta'); return; }
+        entry = { title, recipeId: recipeId || '', author: cfg.userName || 'Yo' };
+      }
+
+      data.calendar[dateKey][slotKey][id] = entry;
+      saveLocal();
+      cloudWrite(`calendar/${dateKey}/${slotKey}/${id}`, 'PUT', entry);
+      closeModal();
+      renderCalendar();
+      toast('Añadido al calendario');
+    };
+  }
+
+  function openRecipeDetail(id) {
+    const r = data.recipes[id];
+    if (!r) return;
+    const ingList = (r.ingredients || []).map(i => `<li>${esc(i)}</li>`).join('');
+    openModal(`
+      <div class="modal-head">
+        <h2>📖 ${esc(r.title)}</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      ${r.image ? `<img class="preview-img" src="${esc(r.image)}" alt="${esc(r.title)}" style="margin-top:0; margin-bottom:10px;" />` : ''}
+      <div style="font-size:0.85rem; color:var(--muted); margin-bottom:12px;">
+        <span class="cat-tag">${esc(r.category)}</span>
+        ${r.time ? ` · ⏱️ ${esc(r.time)}` : ''}
+        ${r.author ? ` · por ${esc(r.author)}` : ''}
+      </div>
+      <div class="row-gap" style="margin-bottom:14px;">
+        <button class="btn btn-primary" id="btnScheduleRec" style="flex:1;">📅 Programar en calendario</button>
+      </div>
+      <strong>Ingredientes:</strong>
+      <ul style="margin:6px 0 14px; padding-left:20px; font-size:0.92rem;">${ingList || '<li>Sin ingredientes especificados</li>'}</ul>
+      <strong>Preparación:</strong>
+      <p style="white-space:pre-line; font-size:0.92rem; margin:6px 0 16px;">${esc(r.steps || 'Sin instrucciones.')}</p>
+      <div class="row-gap">
+        <button class="btn btn-ghost" id="btnEditRec" style="flex:1;">✏️ Editar</button>
+        <button class="btn btn-danger" id="btnDelRec">🗑️ Eliminar</button>
+      </div>
+    `);
+
+    document.getElementById('btnScheduleRec').onclick = () => openScheduleRecipeModal(id);
+    document.getElementById('btnEditRec').onclick = () => openRecipeForm(id);
+    document.getElementById('btnDelRec').onclick = () => {
+      if (!confirm(`¿Eliminar "${r.title}"?`)) return;
+      delete data.recipes[id];
+      saveLocal();
+      cloudWrite(`recipes/${id}`, 'DELETE');
+      closeModal();
+      renderRecipes();
+      renderCalendar();
+      toast('Receta eliminada');
+    };
+  }
+
+  async function openIdeaDetail(idea) {
+    let full = idea;
+    if (idea.needsLookup && idea.idMeal) {
+      openModal('<div class="empty-msg">Cargando receta completa...</div>');
+      try {
+        const res = await fetch(`https://www.themealdb.com/api/json/v1/1/lookup.php?i=${idea.idMeal}`);
+        const json = await res.json();
+        if (json.meals && json.meals[0]) full = mapMealDb(json.meals[0]);
+      } catch (e) {}
+    }
+
+    const ingList = (full.ingredients || []).map(i => `<li>${esc(i)}</li>`).join('');
+    openModal(`
+      <div class="modal-head">
+        <h2>💡 ${esc(full.title)}</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      ${full.image ? `<img class="preview-img" src="${esc(full.image)}" style="margin-top:0; margin-bottom:10px;" />` : ''}
+      <div style="font-size:0.85rem; color:var(--muted); margin-bottom:12px;">
+        <span class="cat-tag">${esc(full.category || 'Idea')}</span>
+        ${full.time ? ` · ⏱️ ${esc(full.time)}` : ''}
+      </div>
+      <div class="row-gap" style="margin-bottom:14px;">
+        <button class="btn btn-primary" id="btnSaveIdea" style="flex:1;">💾 Guardar en Mis Recetas</button>
+      </div>
+      <strong>Ingredientes:</strong>
+      <ul style="margin:6px 0 14px; padding-left:20px; font-size:0.92rem;">${ingList || '<li>No especificados</li>'}</ul>
+      <strong>Preparación:</strong>
+      <p style="white-space:pre-line; font-size:0.92rem; margin:6px 0 10px;">${esc(full.steps || '')}</p>
+    `);
+
+    document.getElementById('btnSaveIdea').onclick = () => {
+      const id = uid();
+      const rec = {
+        title: full.title,
+        category: CATEGORIES.includes(full.category) ? full.category : 'Otros',
+        time: full.time || '',
+        image: full.image || '',
+        ingredients: full.ingredients || [],
+        steps: full.steps || '',
+        author: cfg.userName || 'Yo'
+      };
+      data.recipes[id] = rec;
+      saveLocal();
+      cloudWrite(`recipes/${id}`, 'PUT', rec);
+      closeModal();
+      toast('¡Guardada en tu recetario!');
+      renderRecipes();
+    };
+  }
+
+  function openScheduleRecipeModal(recipeId) {
+    const r = data.recipes[recipeId];
+    if (!r) return;
+    openModal(`
+      <div class="modal-head">
+        <h2>📅 Programar receta</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <p style="margin-top:0; font-weight:600;">${esc(r.title)}</p>
+      <form id="schedForm">
+        <label>Fecha</label>
+        <input type="date" id="schedDate" value="${esc(state.selectedDate)}" required />
+        <label>Comida del día</label>
+        <select id="schedSlot">
+          <option value="desayuno">☀️ Desayuno</option>
+          <option value="comida" selected>🍽️ Comida</option>
+          <option value="cena">🌙 Cena</option>
+        </select>
+        <label>Añadir tarea previa opcional (ej. poner en remojo el día anterior)</label>
+        <input type="text" id="schedTask" placeholder="Opcional: ej. Sacar carne del congelador" />
+        <div style="margin-top:16px;">
+          <button type="submit" class="btn btn-primary btn-block">Asignar al calendario</button>
+        </div>
+      </form>
+    `);
+
+    document.getElementById('schedForm').onsubmit = (e) => {
+      e.preventDefault();
+      const dKey = document.getElementById('schedDate').value;
+      const slot = document.getElementById('schedSlot').value;
+      const prepTask = document.getElementById('schedTask').value.trim();
+
+      data.calendar[dKey] = data.calendar[dKey] || {};
+      data.calendar[dKey][slot] = data.calendar[dKey][slot] || {};
+      const id = uid();
+      const entry = { title: r.title, recipeId, author: cfg.userName || 'Yo' };
+      data.calendar[dKey][slot][id] = entry;
+      cloudWrite(`calendar/${dKey}/${slot}/${id}`, 'PUT', entry);
+
+      if (prepTask) {
+        const tid = uid();
+        const tEntry = { text: `${prepTask} (${r.title})`, time: '', done: false, author: cfg.userName || 'Yo' };
+        data.calendar[dKey].tareas = data.calendar[dKey].tareas || {};
+        data.calendar[dKey].tareas[tid] = tEntry;
+        cloudWrite(`calendar/${dKey}/tareas/${tid}`, 'PUT', tEntry);
+      }
+
+      state.selectedDate = dKey;
+      saveLocal();
+      closeModal();
+      renderCalendar();
+      toast('Receta asignada al calendario');
+    };
+  }
+
+  function compressImage(file) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxSide = 480;
+          let w = img.width, h = img.height;
+          if (w > h && w > maxSide) { h = Math.round(h * maxSide / w); w = maxSide; }
+          else if (h >= w && h > maxSide) { w = Math.round(w * maxSide / h); h = maxSide; }
+          const canvas = document.createElement('canvas');
+          canvas.width = w; canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', 0.72));
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function openRecipeForm(editId = null) {
+    const r = editId ? data.recipes[editId] : { title: '', category: 'Primeros', time: '', image: '', ingredients: [], steps: '' };
+    const catOpts = CATEGORIES.filter(c => c !== 'Todas').map(c =>
+      `<option value="${esc(c)}" ${r.category === c ? 'selected' : ''}>${esc(c)}</option>`
+    ).join('');
+
+    openModal(`
+      <div class="modal-head">
+        <h2>${editId ? '✏️ Editar receta' : '➕ Nueva receta'}</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <form id="recForm">
+        <label>Nombre del plato</label>
+        <input type="text" id="recTitle" value="${esc(r.title)}" required placeholder="Ej. Paella mixta" />
+
+        <div class="row-gap">
+          <div style="flex:1;">
+            <label>Categoría</label>
+            <select id="recCat">${catOpts}</select>
+          </div>
+          <div style="width:120px;">
+            <label>Tiempo (opc)</label>
+            <input type="text" id="recTime" value="${esc(r.time || '')}" placeholder="30 min" />
+          </div>
+        </div>
+
+        <label>Foto del plato (subir desde móvil o pegar enlace)</label>
+        <input type="file" id="recFile" accept="image/*" style="padding:7px;" />
+        <input type="url" id="recImgUrl" value="${esc(r.image || '')}" placeholder="O pega aquí una URL de imagen (https://...)" style="margin-top:6px;" />
+        <img id="recImgPreview" class="preview-img" src="${esc(r.image || '')}" style="display:${r.image ? 'block' : 'none'};" />
+
+        <label>Ingredientes (uno por línea)</label>
+        <textarea id="recIng" rows="4" placeholder="200g arroz&#10;1 pimiento rojo&#10;...">${esc((r.ingredients || []).join('\n'))}</textarea>
+
+        <label>Proceso / Preparación</label>
+        <textarea id="recSteps" rows="5" placeholder="1. Sofríe la verdura...&#10;2. Añade el caldo...">${esc(r.steps || '')}</textarea>
+
+        <div style="margin-top:16px;">
+          <button type="submit" class="btn btn-primary btn-block">Guardar receta</button>
+        </div>
+      </form>
+    `);
+
+    const imgInput = document.getElementById('recImgUrl');
+    const preview = document.getElementById('recImgPreview');
+    imgInput.oninput = () => {
+      preview.src = imgInput.value;
+      preview.style.display = imgInput.value ? 'block' : 'none';
+    };
+    document.getElementById('recFile').onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      toast('Optimizando foto...');
+      const dataUrl = await compressImage(file);
+      imgInput.value = dataUrl;
+      preview.src = dataUrl;
+      preview.style.display = 'block';
+    };
+
+    document.getElementById('recForm').onsubmit = (e) => {
+      e.preventDefault();
+      const id = editId || uid();
+      const rec = {
+        title: document.getElementById('recTitle').value.trim(),
+        category: document.getElementById('recCat').value,
+        time: document.getElementById('recTime').value.trim(),
+        image: imgInput.value.trim(),
+        ingredients: document.getElementById('recIng').value.split('\n').map(s => s.trim()).filter(Boolean),
+        steps: document.getElementById('recSteps').value.trim(),
+        author: r.author || cfg.userName || 'Yo'
+      };
+      data.recipes[id] = rec;
+      saveLocal();
+      cloudWrite(`recipes/${id}`, 'PUT', rec);
+      closeModal();
+      renderRecipes();
+      toast('Receta guardada');
+    };
+  }
+
+  // ---------------- AJUSTES DE FAMILIA Y SINCRONIZACIÓN ----------------
+  document.getElementById('btnSettings').onclick = () => {
+    const shareLink = isCloudEnabled()
+      ? `${location.origin}${location.pathname}?db=${encodeURIComponent(cfg.dbUrl)}&casa=${encodeURIComponent(cfg.houseCode)}`
+      : '';
+
+    openModal(`
+      <div class="modal-head">
+        <h2>⚙️ Familia y Sincronización</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <form id="cfgForm">
+        <label>Tu nombre (aparecerá en lo que añadas)</label>
+        <input type="text" id="cfgName" value="${esc(cfg.userName)}" required placeholder="Ej. Laura" />
+
+        <label>URL de Firebase Realtime Database</label>
+        <input type="text" id="cfgDb" value="${esc(cfg.dbUrl)}" placeholder="https://tu-proyecto-default-rtdb.europe-west1.firebasedatabase.app" />
+
+        <label>Código de Casa (el mismo para toda la familia)</label>
+        <input type="text" id="cfgHouse" value="${esc(cfg.houseCode)}" placeholder="Ej. casa-garcia" />
+
+        <div class="row-gap" style="margin-top:14px;">
+          <button type="submit" class="btn btn-primary" style="flex:1;">Guardar y conectar</button>
+          ${isCloudEnabled() ? `<button type="button" class="btn btn-ghost" id="btnDisconnect">Modo local</button>` : ''}
+        </div>
+      </form>
+
+      ${shareLink ? `
+        <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
+          <button class="btn btn-soft btn-block" id="btnCopyInvite">📲 Copiar enlace de invitación para la familia</button>
+          <div style="font-size:0.76rem; color:var(--muted); margin-top:5px;">
+            Manda este enlace por WhatsApp a los de casa. Al abrirlo se conectarán automáticamente.
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="guide-box">
+        <strong>¿Cómo activar la sincronización gratis en 2 minutos?</strong>
+        <ol>
+          <li>Entra en <a href="https://console.firebase.google.com" target="_blank" rel="noopener">console.firebase.google.com</a> y crea un proyecto (sin Analytics, 100% gratis).</li>
+          <li>En el menú izquierdo abre <b>Compilación → Realtime Database → Crear base de datos</b>.</li>
+          <li>Elige <b>Comenzar en modo de prueba</b> y copia la URL superior (acaba en <code>.firebasedatabase.app</code>).</li>
+          <li>Pégala arriba, inventa un Código de Casa y pulsa <b>Guardar y conectar</b>.</li>
+        </ol>
+      </div>
+    `);
+
+    document.getElementById('cfgForm').onsubmit = async (e) => {
+      e.preventDefault();
+      cfg.userName = document.getElementById('cfgName').value.trim() || 'Yo';
+      cfg.dbUrl = sanitizeDbUrl(document.getElementById('cfgDb').value);
+      cfg.houseCode = sanitizeHouse(document.getElementById('cfgHouse').value);
+      saveCfg();
+      closeModal();
+      await connectCloud(true);
+      toast(isCloudEnabled() ? 'Sincronización activada' : 'Nombre guardado');
+    };
+
+    const btnDis = document.getElementById('btnDisconnect');
+    if (btnDis) btnDis.onclick = () => {
+      cfg.dbUrl = ''; cfg.houseCode = '';
+      saveCfg();
+      connectCloud(false);
+      closeModal();
+      toast('Cambiado a modo local');
+    };
+
+    const btnCopy = document.getElementById('btnCopyInvite');
+    if (btnCopy) btnCopy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(shareLink);
+        toast('¡Enlace copiado! Pégalo en WhatsApp');
+      } catch (e) {
+        prompt('Copia este enlace:', shareLink);
+      }
+    };
+  };
+
+  function renderAll() {
+    renderCalendar();
+    renderShopping();
+    renderRecipes();
+    renderIdeas();
+  }
+
+  // ---------------- INICIO ----------------
+  initData();
+  renderAll();
+  if (isCloudEnabled()) connectCloud(false);
+})();
+</script>
+</body>
+</html>
