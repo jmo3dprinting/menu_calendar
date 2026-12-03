@@ -116,7 +116,7 @@
 
     /* Container & Views */
     .container { max-width: 820px; margin: 0 auto; padding: 12px; transition: max-width 0.2s ease; }
-    .container.wide-week { max-width: 1320px; }
+    .container.wide-week { max-width: 1440px; }
     .view { display: none; animation: fadeIn 0.16s ease; }
     .view.active { display: block; }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
@@ -316,19 +316,42 @@
       box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
       transition: transform 0.12s, box-shadow 0.12s;
     }
+    .entry-item.compact {
+      padding: 6px 7px;
+      gap: 5px;
+    }
+    .entry-item.compact .drag-handle {
+      padding: 3px 3px;
+      font-size: 0.95rem;
+    }
+    .entry-item.compact .entry-title {
+      font-size: 0.84rem;
+    }
     .entry-item.drag-armed {
       transform: scale(1.02);
       box-shadow: 0 6px 16px rgba(234, 88, 12, 0.22);
       border-color: var(--primary);
     }
     .entry-main { flex: 1; min-width: 0; }
-    .entry-title { font-weight: 600; font-size: 0.9rem; word-break: break-word; }
+    .entry-title {
+      font-weight: 600;
+      font-size: 0.9rem;
+      line-height: 1.32;
+      word-break: normal;
+      overflow-wrap: break-word;
+    }
     .entry-title.done { text-decoration: line-through; color: var(--muted); }
-    .entry-meta { font-size: 0.73rem; color: var(--muted); margin-top: 1px; }
+    .entry-meta {
+      font-size: 0.73rem;
+      color: var(--muted);
+      margin-top: 2px;
+      word-break: normal;
+      overflow-wrap: break-word;
+    }
     .entry-link { color: var(--primary-dark); cursor: pointer; text-decoration: underline; text-decoration-style: dotted; }
     .check-box { width: 22px; height: 22px; accent-color: var(--green); cursor: pointer; flex-shrink: 0; }
 
-    /* Drag & Drop (No invasivo en móvil: pan-x pan-y por defecto + long-press en táctil) */
+    /* Drag & Drop */
     .drag-handle {
       touch-action: pan-x pan-y;
       user-select: none;
@@ -372,7 +395,7 @@
     /* Week Horizontal View */
     .week-grid {
       display: grid;
-      grid-template-columns: repeat(7, minmax(215px, 1fr));
+      grid-template-columns: repeat(7, minmax(255px, 1fr));
       gap: 10px;
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
@@ -477,7 +500,7 @@
     .legend-item { display: inline-flex; align-items: center; gap: 5px; }
     .legend-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 
-    /* Shopping List (Swipeable + Pasillos) */
+    /* Shopping List */
     .shop-add-grid { display: grid; grid-template-columns: 1fr 86px; gap: 8px; margin-bottom: 8px; }
     .shop-cat-row { display: flex; gap: 8px; align-items: center; }
     .shop-cat-wrap { position: relative; flex: 1; min-width: 0; }
@@ -507,9 +530,7 @@
       padding: 5px 10px;
       border-radius: 999px;
     }
-    .aisle-group {
-      margin-bottom: 14px;
-    }
+    .aisle-group { margin-bottom: 14px; }
     .aisle-group:last-child { margin-bottom: 0; }
     .aisle-header {
       display: flex;
@@ -584,7 +605,7 @@
       white-space: nowrap;
     }
 
-    /* Undo Bar (4 segundos) */
+    /* Undo Bar */
     .undo-bar {
       position: fixed;
       left: 50%;
@@ -678,6 +699,132 @@
       .ing-add-bar { grid-template-columns: 56px 96px 1fr auto; gap: 4px; }
     }
 
+    /* Multi-Tag System & Scalable Recipe Picker */
+    .recipe-tags-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 6px;
+    }
+    .recipe-tag-badge {
+      font-size: 0.67rem;
+      font-weight: 600;
+      background: var(--primary-soft);
+      color: var(--primary-dark);
+      padding: 2px 7px;
+      border-radius: 999px;
+      line-height: 1.3;
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .recipe-tag-badge.neutral {
+      background: #f1f5f9;
+      color: var(--muted);
+    }
+    .tag-group-title {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin: 10px 0 6px;
+    }
+    .tag-picker-cloud {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .tag-pick-btn {
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: var(--text);
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.12s;
+      text-align: left;
+    }
+    .tag-pick-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+      box-shadow: 0 2px 6px rgba(234, 88, 12, 0.22);
+    }
+    .tag-drawer {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+
+    .cal-rec-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+      margin-top: 4px;
+    }
+    .cal-rec-list {
+      max-height: 215px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .cal-rec-item {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 8px 10px;
+      cursor: pointer;
+      transition: all 0.12s;
+    }
+    .cal-rec-item.selected {
+      border-color: var(--primary);
+      background: #fff7ed;
+      box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.15);
+    }
+    .cal-rec-title {
+      font-weight: 700;
+      font-size: 0.88rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .cal-linked-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--primary-soft);
+      color: var(--primary-dark);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-top: 6px;
+      max-width: 100%;
+    }
+    .cal-linked-pill button {
+      border: none;
+      background: rgba(194, 65, 12, 0.14);
+      color: var(--primary-dark);
+      border-radius: 50%;
+      width: 18px;
+      height: 18px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 0;
+      flex-shrink: 0;
+    }
+
     /* Inventory View */
     .inv-badge {
       font-size: 0.72rem;
@@ -718,16 +865,16 @@
       gap: 7px;
       overflow-x: auto;
       padding-bottom: 6px;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
       scrollbar-width: none;
     }
     .chips::-webkit-scrollbar { display: none; }
     .chip {
-      padding: 6px 13px;
+      padding: 6px 12px;
       border-radius: 999px;
       border: 1px solid var(--border);
       background: #fff;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 600;
       white-space: nowrap;
       cursor: pointer;
@@ -737,7 +884,7 @@
 
     .recipes-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
       gap: 10px;
     }
     .recipe-card {
@@ -761,8 +908,8 @@
       font-size: 2.2rem;
     }
     .recipe-body { padding: 10px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
-    .recipe-name { font-weight: 700; font-size: 0.92rem; margin-bottom: 4px; }
-    .recipe-sub { font-size: 0.75rem; color: var(--muted); }
+    .recipe-name { font-weight: 700; font-size: 0.92rem; margin-bottom: 4px; word-break: normal; overflow-wrap: break-word; }
+    .recipe-sub { font-size: 0.74rem; color: var(--muted); }
 
     /* Bottom Navigation */
     .bottom-nav {
@@ -1050,10 +1197,18 @@
   <!-- 4. REPOSITORIO DE RECETAS -->
   <section id="view-recipes" class="view">
     <div class="row-gap" style="margin-bottom:10px;">
-      <input type="search" id="recipeSearch" placeholder="Buscar receta o ingrediente..." />
+      <input type="search" id="recipeSearch" placeholder="Buscar receta, ingrediente o tag..." />
       <button class="btn btn-primary" id="btnNewRecipe" style="white-space:nowrap;">+ Nueva</button>
     </div>
-    <div class="chips" id="recipeCatChips"></div>
+    <div class="row-gap" style="justify-content:space-between; margin-bottom:6px;">
+      <span id="recipeFilterSummary" style="font-size:0.78rem; color:var(--muted); font-weight:600;">Filtrar por tags</span>
+      <div class="row-gap" style="gap:6px;">
+        <button class="btn btn-ghost btn-xs" id="btnClearRecipeTags" style="display:none;">✕ Limpiar</button>
+        <button class="btn btn-soft btn-xs" id="btnToggleAllRecipeTags">🏷️ Todos los tags</button>
+      </div>
+    </div>
+    <div class="chips" id="recipeTagChips"></div>
+    <div class="tag-drawer" id="recipeTagDrawer" style="display:none;"></div>
     <div class="recipes-grid" id="recipesGrid"></div>
   </section>
 </main>
@@ -1164,7 +1319,53 @@
   }
 
   // ---------------- CONSTANTES ----------------
-  const CATEGORIES = ['Todas', 'Desayunos', 'Entrantes', 'Primeros', 'Carnes', 'Pescados', 'Pasta y Arroz', 'Verduras', 'Postres', 'Otros'];
+  const RECIPE_TAG_GROUPS = [
+    {
+      label: 'Tipo de plato',
+      tags: [
+        'Aperitivo / Para picar',
+        'Tapa / Pincho',
+        'Entrante',
+        'Plato principal',
+        'Guarnición / Acompañamiento',
+        'Ensalada',
+        'Sopa / Crema',
+        'Plato de cuchara / Guiso',
+        'Bocadillo / Sándwich / Tosta',
+        'Masa / Panadería',
+        'Salsa / Aderezo / Dip',
+        'Básico / Fondo de despensa',
+        'Postre / Dulce',
+        'Bebida / Cóctel'
+      ]
+    },
+    {
+      label: 'Ocasión, estilo e ingredientes',
+      tags: [
+        'Legumbres',
+        'Navidad / Festivo',
+        'Para invitados / Impresionar',
+        'De táper / Para llevar',
+        'Receta de despensa (con latas/secos sin ir a comprar)',
+        'Tradicional / De la abuela'
+      ]
+    },
+    {
+      label: 'Cocina del mundo',
+      tags: [
+        'Mediterránea / Española',
+        'Italiana',
+        'Asiática (China, Japonesa, Tailandesa...)',
+        'Mexicana / Tex-Mex',
+        'India / Especiada',
+        'Árabe / Oriente Medio',
+        'Americana',
+        'Fusión / Moderna'
+      ]
+    }
+  ];
+  const DEFAULT_RECIPE_TAGS = RECIPE_TAG_GROUPS.flatMap(g => g.tags);
+
   const SLOTS = [
     { key: 'desayuno', label: 'Desayuno', icon: '☀️' },
     { key: 'comida',   label: 'Comida',   icon: '🍽️' },
@@ -1218,7 +1419,8 @@
     weekOffset: 0,
     monthOffset: 0,
     selectedDate: toDateKey(new Date()),
-    recipeCat: 'Todas',
+    recipeTags: [],
+    showAllRecipeTags: false,
     recipeSearch: ''
   };
 
@@ -1242,7 +1444,39 @@
     return word;
   }
 
-  // Autocategorización inteligente por pasillos (con orden específico -> general)
+  function getRecipeTags(r) {
+    if (!r) return [];
+    if (Array.isArray(r.tags) && r.tags.length > 0) {
+      return [...new Set(r.tags.map(t => String(t).trim()).filter(Boolean))];
+    }
+    if (r.category && r.category !== 'Todas') {
+      return [String(r.category).trim()];
+    }
+    return [];
+  }
+
+  function getTagUsageMap() {
+    const counts = new Map();
+    Object.values(data.recipes || {}).forEach(r => {
+      getRecipeTags(r).forEach(t => {
+        counts.set(t, (counts.get(t) || 0) + 1);
+      });
+    });
+    return counts;
+  }
+
+  function getCustomTags() {
+    const known = new Set(DEFAULT_RECIPE_TAGS);
+    const custom = new Set();
+    Object.values(data.recipes || {}).forEach(r => {
+      getRecipeTags(r).forEach(t => {
+        if (!known.has(t)) custom.add(t);
+      });
+    });
+    return Array.from(custom).sort((a, b) => a.localeCompare(b));
+  }
+
+  // Autocategorización inteligente por pasillos
   const AISLE_RULES = [
     {
       cat: '🧼 Hogar',
@@ -1273,7 +1507,6 @@
   function detectShopCat(ingName) {
     const s = norm(ingName);
     if (!s || s.length < 2) return null;
-    // Probar palabras originales y singularizadas
     const sSingular = s.split(/\s+/).map(stemEs).join(' ');
     for (const rule of AISLE_RULES) {
       if (rule.re.test(s) || rule.re.test(sSingular)) return rule.cat;
@@ -1501,7 +1734,7 @@
       const r1 = uid(), r2 = uid();
       data.recipes[r1] = {
         title: 'Lentejas de la abuela',
-        category: 'Primeros',
+        tags: ['Plato principal', 'Plato de cuchara / Guiso', 'Legumbres', 'Tradicional / De la abuela', 'Mediterránea / Española', 'De táper / Para llevar'],
         time: '45 min',
         image: '',
         ingredients: [
@@ -1516,7 +1749,7 @@
       };
       data.recipes[r2] = {
         title: 'Tostadas de aguacate y huevo',
-        category: 'Desayunos',
+        tags: ['Bocadillo / Sándwich / Tosta', 'Mediterránea / Española'],
         time: '10 min',
         image: '',
         ingredients: [
@@ -1555,7 +1788,7 @@
     });
   });
 
-  // ---------------- DRAG & DROP MEJORADO (NO INVASIVO EN MÓVIL) ----------------
+  // ---------------- DRAG & DROP ----------------
   function attachDragHandlers(containerEl, scrollHostEl = null) {
     containerEl.querySelectorAll('.drag-handle').forEach(handle => {
       handle.addEventListener('pointerdown', (e) => {
@@ -1598,7 +1831,6 @@
         };
 
         if (!isMouse) {
-          // En móvil/táctil: esperar 260ms de pulsación sostenida para no interferir con el scroll
           holdTimer = setTimeout(beginDrag, 260);
         }
 
@@ -1643,7 +1875,6 @@
           window.removeEventListener('touchcancel', cleanup);
         };
 
-        // Bloquea scroll nativo SOLO si ya se activó el drag tras la pulsación sostenida
         const onTouchMoveBlock = (tev) => {
           if (isDragging && tev.cancelable) {
             tev.preventDefault();
@@ -1660,10 +1891,7 @@
               if (dist > 4) beginDrag();
               else return;
             } else {
-              // Si el usuario mueve el dedo antes de los 260ms, quiere hacer scroll -> cancelar drag
-              if (dist > 8) {
-                cleanup();
-              }
+              if (dist > 8) cleanup();
               return;
             }
           }
@@ -1712,11 +1940,10 @@
     });
   }
 
-  // ---------------- RENDER CALENDARIO (DÍA, SEMANA HORIZONTAL, MES) ----------------
+  // ---------------- RENDER CALENDARIO ----------------
   function buildEntryRow(dateKey, slotKey, id, item, compact = false) {
     const row = document.createElement('div');
-    row.className = 'entry-item';
-    if (compact) row.style.padding = '6px 8px';
+    row.className = 'entry-item' + (compact ? ' compact' : '');
 
     if (slotKey === 'tareas') {
       row.innerHTML = `
@@ -2037,7 +2264,7 @@
     }
   };
 
-  // ---------------- UNDO POPUP (4 SEGUNDOS) ----------------
+  // ---------------- UNDO POPUP ----------------
   function hideUndoPopup() {
     if (undoState?.timer) clearTimeout(undoState.timer);
     undoState = null;
@@ -2074,7 +2301,7 @@
     toast('↩️ Eliminación deshecha');
   };
 
-  // ---------------- RENDER LISTA DE LA COMPRA (PASILLOS + SWIPE + AUTOCAT) ----------------
+  // ---------------- RENDER LISTA DE LA COMPRA ----------------
   function renderShopping() {
     const items = Object.entries(data.shopping || {});
     const pending = items.filter(([, v]) => !v.done);
@@ -2091,7 +2318,6 @@
     if (pending.length === 0) {
       pendingEl.innerHTML = '<div class="empty-msg">¡Lista vacía! No hace falta comprar nada.</div>';
     } else {
-      // Agrupar visualmente por pasillos
       const groupsMap = new Map();
       SHOP_AISLES.forEach(a => groupsMap.set(a.name, []));
 
@@ -2274,7 +2500,6 @@
     return wrap;
   }
 
-  // Autocategorización inteligente en tiempo real al escribir
   const shopInputEl = document.getElementById('shopInput');
   const shopCatEl = document.getElementById('shopCat');
   const autoCatBadgeEl = document.getElementById('autoCatBadge');
@@ -2343,7 +2568,7 @@
     showUndoPopup(deletedBatch, `🗑️ ${deletedBatch.length} comprados eliminados`);
   };
 
-  // ---------------- RENDER INVENTARIO (CON SUB-PESTAÑAS) ----------------
+  // ---------------- RENDER INVENTARIO ----------------
   document.querySelectorAll('[data-inv-tab]').forEach(btn => {
     btn.addEventListener('click', () => {
       state.invSubTab = btn.dataset.invTab;
@@ -2352,7 +2577,6 @@
   });
 
   function renderInventory() {
-    // Actualizar estado activo de las sub-pestañas
     document.querySelectorAll('[data-inv-tab]').forEach(b => {
       b.classList.toggle('active', b.dataset.invTab === state.invSubTab);
     });
@@ -2360,7 +2584,6 @@
       document.getElementById(`invPanel-${tab}`).style.display = state.invSubTab === tab ? 'block' : 'none';
     });
 
-    // 1. Platos hechos
     const cookedEl = document.getElementById('cookedList');
     const cookedEntries = Object.entries(data.inventory.cooked || {});
     document.getElementById('cntInvCooked').textContent = cookedEntries.length;
@@ -2419,7 +2642,6 @@
       });
     }
 
-    // 2. Ingredientes en casa
     const pantryEntries = Object.entries(data.inventory.pantry || {});
     const pantryNamesNorm = pantryEntries.map(([, p]) => stemEs(norm(p.name)));
     document.getElementById('cntInvPantry').textContent = pantryEntries.length;
@@ -2451,7 +2673,6 @@
       tagsEl.appendChild(tag);
     });
 
-    // 3. Qué podemos cocinar
     const autoEl = document.getElementById('autoCookableList');
     autoEl.innerHTML = '';
     const recEntries = Object.entries(data.recipes || {});
@@ -2606,34 +2827,108 @@
 
   document.getElementById('btnNewCooked').onclick = () => openAddCookedModal();
 
-  // ---------------- RENDER RECETAS ----------------
+  // ---------------- RENDER RECETAS (MULTI-TAG) ----------------
+  function toggleRecipeFilterTag(tag) {
+    const idx = state.recipeTags.indexOf(tag);
+    if (idx >= 0) state.recipeTags.splice(idx, 1);
+    else state.recipeTags.push(tag);
+    renderRecipes();
+  }
+
   function renderRecipes() {
-    const chipsEl = document.getElementById('recipeCatChips');
+    const usageMap = getTagUsageMap();
+    const usedTags = Array.from(usageMap.keys()).sort((a, b) => (usageMap.get(b) - usageMap.get(a)) || a.localeCompare(b));
+    const quickTags = [...new Set([...state.recipeTags, ...usedTags])];
+
+    const summaryEl = document.getElementById('recipeFilterSummary');
+    const clearBtn = document.getElementById('btnClearRecipeTags');
+    const toggleAllBtn = document.getElementById('btnToggleAllRecipeTags');
+    const drawerEl = document.getElementById('recipeTagDrawer');
+    const chipsEl = document.getElementById('recipeTagChips');
+
+    summaryEl.textContent = state.recipeTags.length
+      ? `Filtrando por ${state.recipeTags.length} tag${state.recipeTags.length === 1 ? '' : 's'}`
+      : 'Filtrar por tags (puedes elegir varios)';
+    clearBtn.style.display = state.recipeTags.length ? 'inline-flex' : 'none';
+    toggleAllBtn.textContent = state.showAllRecipeTags ? '🏷️ Ocultar tags' : '🏷️ Todos los tags';
+
     chipsEl.innerHTML = '';
-    CATEGORIES.forEach(c => {
-      const chip = document.createElement('button');
-      chip.className = 'chip' + (state.recipeCat === c ? ' active' : '');
-      chip.textContent = c;
-      chip.onclick = () => { state.recipeCat = c; renderRecipes(); };
-      chipsEl.appendChild(chip);
-    });
+    if (quickTags.length === 0) {
+      const hint = document.createElement('span');
+      hint.style.cssText = 'font-size:0.78rem; color:var(--muted); padding:4px 0;';
+      hint.textContent = 'Aún no hay tags asignados en tus recetas.';
+      chipsEl.appendChild(hint);
+    } else {
+      quickTags.forEach(tag => {
+        const isActive = state.recipeTags.includes(tag);
+        const cnt = usageMap.get(tag) || 0;
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip' + (isActive ? ' active' : '');
+        chip.textContent = `${tag}${cnt ? ` (${cnt})` : ''}`;
+        chip.onclick = () => toggleRecipeFilterTag(tag);
+        chipsEl.appendChild(chip);
+      });
+    }
+
+    if (state.showAllRecipeTags) {
+      drawerEl.style.display = 'block';
+      drawerEl.innerHTML = '';
+      const custom = getCustomTags();
+      const groups = custom.length
+        ? [...RECIPE_TAG_GROUPS, { label: 'Personalizados', tags: custom }]
+        : RECIPE_TAG_GROUPS;
+
+      groups.forEach(grp => {
+        const gt = document.createElement('div');
+        gt.className = 'tag-group-title';
+        gt.textContent = grp.label;
+        drawerEl.appendChild(gt);
+
+        const cloud = document.createElement('div');
+        cloud.className = 'tag-picker-cloud';
+        grp.tags.forEach(tag => {
+          const isActive = state.recipeTags.includes(tag);
+          const cnt = usageMap.get(tag) || 0;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tag-pick-btn' + (isActive ? ' active' : '');
+          btn.textContent = (isActive ? '✓ ' : '') + tag + (cnt ? ` (${cnt})` : '');
+          btn.onclick = () => toggleRecipeFilterTag(tag);
+          cloud.appendChild(btn);
+        });
+        drawerEl.appendChild(cloud);
+      });
+    } else {
+      drawerEl.style.display = 'none';
+    }
 
     const q = norm(state.recipeSearch);
     const list = Object.entries(data.recipes || {}).filter(([, r]) => {
-      const matchCat = state.recipeCat === 'Todas' || r.category === state.recipeCat;
+      const rTags = getRecipeTags(r);
+      const matchTags = state.recipeTags.every(t => rTags.includes(t));
       const ingText = norm((r.ingredients || []).map(formatIng).join(' '));
-      const matchQ = !q || norm(r.title).includes(q) || ingText.includes(q);
-      return matchCat && matchQ;
+      const tagText = norm(rTags.join(' '));
+      const matchQ = !q || norm(r.title).includes(q) || ingText.includes(q) || tagText.includes(q);
+      return matchTags && matchQ;
     });
 
     const grid = document.getElementById('recipesGrid');
     grid.innerHTML = '';
     if (list.length === 0) {
-      grid.innerHTML = '<div class="empty-msg" style="grid-column:1/-1;">No hay recetas aquí todavía. ¡Pulsa "+ Nueva" para añadir tu primera receta!</div>';
+      grid.innerHTML = `<div class="empty-msg" style="grid-column:1/-1;">
+        ${(state.recipeTags.length || q)
+          ? 'No hay recetas que coincidan con esa búsqueda o combinación de tags.'
+          : 'No hay recetas aquí todavía. ¡Pulsa "+ Nueva" para añadir tu primera receta!'}
+      </div>`;
       return;
     }
 
     list.forEach(([id, r]) => {
+      const rTags = getRecipeTags(r);
+      const visibleTags = rTags.slice(0, 3);
+      const extraCount = rTags.length - visibleTags.length;
+
       const card = document.createElement('div');
       card.className = 'recipe-card';
       card.innerHTML = `
@@ -2641,8 +2936,14 @@
           ? `<img class="recipe-thumb" src="${esc(r.image)}" alt="${esc(r.title)}" loading="lazy" />`
           : `<div class="recipe-thumb">🍲</div>`}
         <div class="recipe-body">
-          <div class="recipe-name">${esc(r.title)}</div>
-          <div class="recipe-sub">${esc(r.category)}${r.time ? ' · ⏱️ ' + esc(r.time) : ''}</div>
+          <div>
+            <div class="recipe-name">${esc(r.title)}</div>
+            ${r.time ? `<div class="recipe-sub">⏱️ ${esc(r.time)}</div>` : ''}
+          </div>
+          <div class="recipe-tags-wrap">
+            ${visibleTags.map(t => `<span class="recipe-tag-badge">${esc(t)}</span>`).join('')}
+            ${extraCount > 0 ? `<span class="recipe-tag-badge neutral">+${extraCount}</span>` : ''}
+          </div>
         </div>
       `;
       card.onclick = () => openRecipeDetail(id);
@@ -2652,6 +2953,14 @@
 
   document.getElementById('recipeSearch').oninput = (e) => {
     state.recipeSearch = e.target.value;
+    renderRecipes();
+  };
+  document.getElementById('btnClearRecipeTags').onclick = () => {
+    state.recipeTags = [];
+    renderRecipes();
+  };
+  document.getElementById('btnToggleAllRecipeTags').onclick = () => {
+    state.showAllRecipeTags = !state.showAllRecipeTags;
     renderRecipes();
   };
   document.getElementById('btnNewRecipe').onclick = () => openRecipeForm();
@@ -2675,10 +2984,52 @@
   function openAddCalendarModal(dateKey, slotKey) {
     const slotInfo = SLOTS.find(s => s.key === slotKey);
     const isTask = slotKey === 'tareas';
-    const recipeOptions = Object.entries(data.recipes || {})
-      .sort((a, b) => a[1].title.localeCompare(b[1].title))
-      .map(([id, r]) => `<option value="${esc(id)}">${esc(r.title)} (${esc(r.category)})</option>`)
-      .join('');
+
+    if (isTask) {
+      openModal(`
+        <div class="modal-head">
+          <h2>${slotInfo.icon} Añadir a ${slotInfo.label}</h2>
+          <button class="close-x" data-close-modal>✕</button>
+        </div>
+        <form id="calAddForm">
+          <label>Tarea o recordatorio</label>
+          <input type="text" id="calTaskText" placeholder="Ej. Poner garbanzos en agua" required />
+          <label>Hora aproximada (opcional)</label>
+          <input type="time" id="calTaskTime" />
+          <div style="margin-top:16px;">
+            <button type="submit" class="btn btn-primary btn-block">Guardar en el calendario</button>
+          </div>
+        </form>
+      `);
+
+      document.getElementById('calAddForm').onsubmit = (e) => {
+        e.preventDefault();
+        const text = document.getElementById('calTaskText').value.trim();
+        if (!text) return;
+        const id = uid();
+        data.calendar[dateKey] = data.calendar[dateKey] || {};
+        data.calendar[dateKey][slotKey] = data.calendar[dateKey][slotKey] || {};
+        const entry = { text, time: document.getElementById('calTaskTime').value, done: false, author: cfg.userName || 'Yo' };
+        data.calendar[dateKey][slotKey][id] = entry;
+        saveLocal();
+        cloudWrite(`calendar/${dateKey}/${slotKey}/${id}`, 'PUT', entry);
+        closeModal();
+        renderCalendar();
+        toast('Añadido al calendario');
+      };
+      return;
+    }
+
+    // Selector escalable con búsqueda + filtro multi-tag para comidas
+    const allRecipes = Object.entries(data.recipes || {})
+      .sort((a, b) => a[1].title.localeCompare(b[1].title));
+    const usageMap = getTagUsageMap();
+    const usedTags = Array.from(usageMap.keys()).sort((a, b) => (usageMap.get(b) - usageMap.get(a)) || a.localeCompare(b));
+
+    let searchQuery = '';
+    let activeTags = [];
+    let selectedRecipeId = '';
+    let showAllPickerTags = false;
 
     openModal(`
       <div class="modal-head">
@@ -2686,51 +3037,202 @@
         <button class="close-x" data-close-modal>✕</button>
       </div>
       <form id="calAddForm">
-        ${isTask ? `
-          <label>Tarea o recordatorio</label>
-          <input type="text" id="calTaskText" placeholder="Ej. Poner garbanzos en agua" required />
-          <label>Hora aproximada (opcional)</label>
-          <input type="time" id="calTaskTime" />
-        ` : `
-          <label>Elegir receta guardada (opcional)</label>
-          <select id="calRecipePick">
-            <option value="">-- Escribir comida libre abajo --</option>
-            ${recipeOptions}
-          </select>
-          <label>O escribe qué vais a comer</label>
-          <input type="text" id="calMealTitle" placeholder="Ej. Tortilla francesa con ensalada" />
-        `}
+        <label style="margin-top:0;">Elegir receta guardada (busca por nombre, ingrediente o tags)</label>
+        <div class="cal-rec-box">
+          <input type="search" id="calRecSearch" placeholder="🔍 Buscar receta o tag..." autocomplete="off" />
+          <div class="row-gap" style="justify-content:space-between; margin-top:8px; margin-bottom:4px;">
+            <span id="calTagStatus" style="font-size:0.74rem; color:var(--muted); font-weight:600;">Filtrar por tags</span>
+            <div class="row-gap" style="gap:5px;">
+              <button type="button" class="btn btn-ghost btn-xs" id="btnCalClearTags" style="display:none;">✕ Limpiar</button>
+              <button type="button" class="btn btn-soft btn-xs" id="btnCalAllTags">🏷️ Todos</button>
+            </div>
+          </div>
+          <div class="chips" id="calRecTagChips" style="margin-bottom:2px;"></div>
+          <div class="tag-drawer" id="calRecTagDrawer" style="display:none; margin-top:6px; margin-bottom:4px;"></div>
+          <div class="cal-rec-list" id="calRecResults"></div>
+        </div>
+
+        <label>Plato a agendar (puedes editarlo o escribir comida libre)</label>
+        <input type="text" id="calMealTitle" placeholder="Ej. Tortilla francesa con ensalada" />
+        <div id="calLinkedWrap" style="display:none;"></div>
+
         <div style="margin-top:16px;">
           <button type="submit" class="btn btn-primary btn-block">Guardar en el calendario</button>
         </div>
       </form>
     `);
 
-    if (!isTask) {
-      const sel = document.getElementById('calRecipePick');
-      const inp = document.getElementById('calMealTitle');
-      sel.onchange = () => {
-        if (sel.value && data.recipes[sel.value]) inp.value = data.recipes[sel.value].title;
-      };
+    const searchInp = document.getElementById('calRecSearch');
+    const chipsEl = document.getElementById('calRecTagChips');
+    const drawerEl = document.getElementById('calRecTagDrawer');
+    const resultsEl = document.getElementById('calRecResults');
+    const mealTitleInp = document.getElementById('calMealTitle');
+    const linkedWrap = document.getElementById('calLinkedWrap');
+    const clearTagsBtn = document.getElementById('btnCalClearTags');
+    const allTagsBtn = document.getElementById('btnCalAllTags');
+    const tagStatusEl = document.getElementById('calTagStatus');
+
+    function togglePickerTag(tag) {
+      const idx = activeTags.indexOf(tag);
+      if (idx >= 0) activeTags.splice(idx, 1);
+      else activeTags.push(tag);
+      renderPicker();
     }
+
+    function renderLinkedBadge() {
+      if (selectedRecipeId && data.recipes[selectedRecipeId]) {
+        linkedWrap.style.display = 'block';
+        linkedWrap.innerHTML = `
+          <span class="cal-linked-pill">
+            <span>📖 Vinculada a: ${esc(data.recipes[selectedRecipeId].title)}</span>
+            <button type="button" id="btnUnlinkRec" title="Desvincular receta">✕</button>
+          </span>
+        `;
+        document.getElementById('btnUnlinkRec').onclick = () => {
+          selectedRecipeId = '';
+          renderLinkedBadge();
+          renderRecipeList();
+        };
+      } else {
+        linkedWrap.style.display = 'none';
+        linkedWrap.innerHTML = '';
+      }
+    }
+
+    function renderRecipeList() {
+      const q = norm(searchQuery);
+      const filtered = allRecipes.filter(([, r]) => {
+        const rTags = getRecipeTags(r);
+        const matchTags = activeTags.every(t => rTags.includes(t));
+        const ingText = norm((r.ingredients || []).map(formatIng).join(' '));
+        const tagText = norm(rTags.join(' '));
+        const matchQ = !q || norm(r.title).includes(q) || ingText.includes(q) || tagText.includes(q);
+        return matchTags && matchQ;
+      });
+
+      resultsEl.innerHTML = '';
+      if (allRecipes.length === 0) {
+        resultsEl.innerHTML = '<div class="empty-msg" style="padding:8px;">No tienes recetas guardadas aún. Escribe el plato abajo.</div>';
+        return;
+      }
+      if (filtered.length === 0) {
+        resultsEl.innerHTML = '<div class="empty-msg" style="padding:8px;">Ninguna receta coincide con la búsqueda o tags elegidos.</div>';
+        return;
+      }
+
+      filtered.forEach(([id, r]) => {
+        const rTags = getRecipeTags(r);
+        const itemEl = document.createElement('div');
+        itemEl.className = 'cal-rec-item' + (id === selectedRecipeId ? ' selected' : '');
+        itemEl.innerHTML = `
+          <div class="cal-rec-title">
+            <span>${id === selectedRecipeId ? '✅ ' : '📖 '}${esc(r.title)}</span>
+            ${r.time ? `<span style="font-size:0.73rem; color:var(--muted); font-weight:600; white-space:nowrap;">⏱️ ${esc(r.time)}</span>` : ''}
+          </div>
+          ${rTags.length ? `
+            <div class="recipe-tags-wrap" style="margin-top:4px;">
+              ${rTags.slice(0, 4).map(t => `<span class="recipe-tag-badge">${esc(t)}</span>`).join('')}
+              ${rTags.length > 4 ? `<span class="recipe-tag-badge neutral">+${rTags.length - 4}</span>` : ''}
+            </div>
+          ` : ''}
+        `;
+        itemEl.onclick = () => {
+          selectedRecipeId = id;
+          mealTitleInp.value = r.title;
+          renderLinkedBadge();
+          renderRecipeList();
+        };
+        resultsEl.appendChild(itemEl);
+      });
+    }
+
+    function renderPicker() {
+      tagStatusEl.textContent = activeTags.length
+        ? `${activeTags.length} tag${activeTags.length === 1 ? '' : 's'} activo${activeTags.length === 1 ? '' : 's'}`
+        : 'Filtrar por tags';
+      clearTagsBtn.style.display = activeTags.length ? 'inline-flex' : 'none';
+      allTagsBtn.textContent = showAllPickerTags ? '🏷️ Ocultar' : '🏷️ Todos';
+
+      const quickList = [...new Set([...activeTags, ...usedTags])];
+      chipsEl.innerHTML = '';
+      if (quickList.length === 0) {
+        chipsEl.innerHTML = '<span style="font-size:0.75rem; color:var(--muted);">Sin tags creados todavía</span>';
+      } else {
+        quickList.forEach(tag => {
+          const isActive = activeTags.includes(tag);
+          const cnt = usageMap.get(tag) || 0;
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'chip' + (isActive ? ' active' : '');
+          chip.textContent = `${tag}${cnt ? ` (${cnt})` : ''}`;
+          chip.onclick = () => togglePickerTag(tag);
+          chipsEl.appendChild(chip);
+        });
+      }
+
+      if (showAllPickerTags) {
+        drawerEl.style.display = 'block';
+        drawerEl.innerHTML = '';
+        const custom = getCustomTags();
+        const groups = custom.length
+          ? [...RECIPE_TAG_GROUPS, { label: 'Personalizados', tags: custom }]
+          : RECIPE_TAG_GROUPS;
+
+        groups.forEach(grp => {
+          const gt = document.createElement('div');
+          gt.className = 'tag-group-title';
+          gt.textContent = grp.label;
+          drawerEl.appendChild(gt);
+
+          const cloud = document.createElement('div');
+          cloud.className = 'tag-picker-cloud';
+          grp.tags.forEach(tag => {
+            const isActive = activeTags.includes(tag);
+            const cnt = usageMap.get(tag) || 0;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'tag-pick-btn' + (isActive ? ' active' : '');
+            btn.textContent = (isActive ? '✓ ' : '') + tag + (cnt ? ` (${cnt})` : '');
+            btn.onclick = () => togglePickerTag(tag);
+            cloud.appendChild(btn);
+          });
+          drawerEl.appendChild(cloud);
+        });
+      } else {
+        drawerEl.style.display = 'none';
+      }
+
+      renderRecipeList();
+    }
+
+    searchInp.oninput = (e) => {
+      searchQuery = e.target.value;
+      renderRecipeList();
+    };
+    clearTagsBtn.onclick = () => {
+      activeTags = [];
+      renderPicker();
+    };
+    allTagsBtn.onclick = () => {
+      showAllPickerTags = !showAllPickerTags;
+      renderPicker();
+    };
+
+    renderPicker();
+    renderLinkedBadge();
 
     document.getElementById('calAddForm').onsubmit = (e) => {
       e.preventDefault();
+      const title = mealTitleInp.value.trim() || (selectedRecipeId && data.recipes[selectedRecipeId]?.title);
+      if (!title) {
+        toast('Escribe un plato o selecciona una receta');
+        return;
+      }
+
       const id = uid();
       data.calendar[dateKey] = data.calendar[dateKey] || {};
       data.calendar[dateKey][slotKey] = data.calendar[dateKey][slotKey] || {};
-
-      let entry;
-      if (isTask) {
-        const text = document.getElementById('calTaskText').value.trim();
-        if (!text) return;
-        entry = { text, time: document.getElementById('calTaskTime').value, done: false, author: cfg.userName || 'Yo' };
-      } else {
-        const recipeId = document.getElementById('calRecipePick').value;
-        const title = document.getElementById('calMealTitle').value.trim() || (recipeId && data.recipes[recipeId]?.title);
-        if (!title) { toast('Escribe un plato o elige una receta'); return; }
-        entry = { title, recipeId: recipeId || '', author: cfg.userName || 'Yo' };
-      }
+      const entry = { title, recipeId: selectedRecipeId || '', author: cfg.userName || 'Yo' };
 
       data.calendar[dateKey][slotKey][id] = entry;
       saveLocal();
@@ -2814,6 +3316,7 @@
   function openRecipeDetail(id) {
     const r = data.recipes[id];
     if (!r) return;
+    const rTags = getRecipeTags(r);
     const ingList = (r.ingredients || []).map(i => `<li>${esc(formatIng(i))}</li>`).join('');
     openModal(`
       <div class="modal-head">
@@ -2821,11 +3324,15 @@
         <button class="close-x" data-close-modal>✕</button>
       </div>
       ${r.image ? `<img class="preview-img" src="${esc(r.image)}" alt="${esc(r.title)}" style="margin-top:0; margin-bottom:10px;" />` : ''}
-      <div style="font-size:0.85rem; color:var(--muted); margin-bottom:12px;">
-        <span class="cat-tag">${esc(r.category)}</span>
-        ${r.time ? ` · ⏱️ ${esc(r.time)}` : ''}
-        ${r.author ? ` · por ${esc(r.author)}` : ''}
+      <div style="font-size:0.85rem; color:var(--muted); margin-bottom:8px;">
+        ${r.time ? `⏱️ ${esc(r.time)}` : ''}
+        ${r.author ? `${r.time ? ' · ' : ''}por ${esc(r.author)}` : ''}
       </div>
+      ${rTags.length ? `
+        <div class="recipe-tags-wrap" style="margin-top:0; margin-bottom:12px;">
+          ${rTags.map(t => `<span class="recipe-tag-badge">${esc(t)}</span>`).join('')}
+        </div>
+      ` : ''}
       <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
         <button class="btn btn-primary btn-block" id="btnScheduleRec">📅 Programar en calendario</button>
         ${(r.ingredients && r.ingredients.length) ? `<button class="btn btn-soft btn-block" id="btnSendIngShop">🛒 Enviar ingredientes a la compra</button>` : ''}
@@ -2997,11 +3504,8 @@
   }
 
   function openRecipeForm(editId = null) {
-    const r = editId ? data.recipes[editId] : { title: '', category: 'Primeros', time: '', image: '', ingredients: [], steps: '' };
-    const catOpts = CATEGORIES.filter(c => c !== 'Todas').map(c =>
-      `<option value="${esc(c)}" ${r.category === c ? 'selected' : ''}>${esc(c)}</option>`
-    ).join('');
-
+    const r = editId ? data.recipes[editId] : { title: '', tags: [], time: '', image: '', ingredients: [], steps: '' };
+    let selectedTags = [...getRecipeTags(r)];
     let draftIngredients = (r.ingredients || []).map(normalizeIng).filter(i => i.name);
 
     openModal(`
@@ -3013,15 +3517,14 @@
         <label>Nombre del plato</label>
         <input type="text" id="recTitle" value="${esc(r.title)}" required placeholder="Ej. Paella mixta" />
 
-        <div class="row-gap">
-          <div style="flex:1;">
-            <label>Categoría</label>
-            <select id="recCat">${catOpts}</select>
-          </div>
-          <div style="width:120px;">
-            <label>Tiempo (opc)</label>
-            <input type="text" id="recTime" value="${esc(r.time || '')}" placeholder="30 min" />
-          </div>
+        <label>Tiempo estimado (opcional)</label>
+        <input type="text" id="recTime" value="${esc(r.time || '')}" placeholder="Ej. 30 min" />
+
+        <label id="recTagsCountLabel">Tags (selecciona todos los que apliquen)</label>
+        <div id="recTagsContainer" style="border:1px solid var(--border); border-radius:12px; padding:10px; background:#fff;"></div>
+        <div class="row-gap" style="margin-top:8px;">
+          <input type="text" id="customTagInput" placeholder="Añadir tag personalizado (ej. Sin gluten)" />
+          <button type="button" class="btn btn-soft btn-sm" id="btnAddCustomTag" style="white-space:nowrap;">+ Tag</button>
         </div>
 
         <label>Foto del plato (subir desde móvil o pegar enlace)</label>
@@ -3046,6 +3549,71 @@
         </div>
       </form>
     `);
+
+    const tagsContainer = document.getElementById('recTagsContainer');
+    const tagsCountLbl = document.getElementById('recTagsCountLabel');
+    const customTagInp = document.getElementById('customTagInput');
+
+    function renderTagSelector() {
+      tagsCountLbl.textContent = `Tags (${selectedTags.length} seleccionado${selectedTags.length === 1 ? '' : 's'})`;
+      tagsContainer.innerHTML = '';
+
+      const knownSet = new Set(DEFAULT_RECIPE_TAGS);
+      const extraTags = [...new Set([
+        ...getCustomTags(),
+        ...selectedTags.filter(t => !knownSet.has(t))
+      ])].sort((a, b) => a.localeCompare(b));
+
+      const groups = extraTags.length
+        ? [...RECIPE_TAG_GROUPS, { label: 'Personalizados', tags: extraTags }]
+        : RECIPE_TAG_GROUPS;
+
+      groups.forEach((grp, gIdx) => {
+        const titleEl = document.createElement('div');
+        titleEl.className = 'tag-group-title';
+        if (gIdx === 0) titleEl.style.marginTop = '0';
+        titleEl.textContent = grp.label;
+        tagsContainer.appendChild(titleEl);
+
+        const cloud = document.createElement('div');
+        cloud.className = 'tag-picker-cloud';
+        grp.tags.forEach(tag => {
+          const active = selectedTags.includes(tag);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tag-pick-btn' + (active ? ' active' : '');
+          btn.textContent = (active ? '✓ ' : '') + tag;
+          btn.onclick = () => {
+            const idx = selectedTags.indexOf(tag);
+            if (idx >= 0) selectedTags.splice(idx, 1);
+            else selectedTags.push(tag);
+            renderTagSelector();
+          };
+          cloud.appendChild(btn);
+        });
+        tagsContainer.appendChild(cloud);
+      });
+    }
+
+    function addCustomTag() {
+      const val = customTagInp.value.trim();
+      if (!val) return;
+      const matchExisting = [...DEFAULT_RECIPE_TAGS, ...getCustomTags(), ...selectedTags]
+        .find(t => norm(t) === norm(val));
+      const finalTag = matchExisting || val;
+      if (!selectedTags.includes(finalTag)) selectedTags.push(finalTag);
+      customTagInp.value = '';
+      renderTagSelector();
+    }
+
+    document.getElementById('btnAddCustomTag').onclick = addCustomTag;
+    customTagInp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addCustomTag();
+      }
+    });
+    renderTagSelector();
 
     const listEl = document.getElementById('ingBuilderList');
     const qtyEl = document.getElementById('newIngQty');
@@ -3124,6 +3692,7 @@
 
     document.getElementById('recForm').onsubmit = (e) => {
       e.preventDefault();
+      if (customTagInp.value.trim()) addCustomTag();
       if (nameEl.value.trim()) addIngredientFromBar();
 
       const cleanIngredients = draftIngredients
@@ -3133,7 +3702,7 @@
       const id = editId || uid();
       const rec = {
         title: document.getElementById('recTitle').value.trim(),
-        category: document.getElementById('recCat').value,
+        tags: [...new Set(selectedTags)],
         time: document.getElementById('recTime').value.trim(),
         image: imgInput.value.trim(),
         ingredients: cleanIngredients,
