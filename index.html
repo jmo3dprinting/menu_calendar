@@ -27,6 +27,27 @@
       --radius: 16px;
       --nav-h: 66px;
       --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+
+      /* Colores identificativos por franja */
+      --c-desayuno: #f59e0b;
+      --c-desayuno-bg: #fffbeb;
+      --c-desayuno-border: #fde68a;
+      --c-desayuno-text: #b45309;
+
+      --c-comida: #10b981;
+      --c-comida-bg: #ecfdf5;
+      --c-comida-border: #a7f3d0;
+      --c-comida-text: #047857;
+
+      --c-cena: #6366f1;
+      --c-cena-bg: #eef2ff;
+      --c-cena-border: #c7d2fe;
+      --c-cena-text: #4338ca;
+
+      --c-tareas: #ec4899;
+      --c-tareas-bg: #fdf2f8;
+      --c-tareas-border: #fbcfe8;
+      --c-tareas-text: #be185d;
     }
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -94,7 +115,8 @@
     .icon-btn:active { transform: scale(0.96); }
 
     /* Container & Views */
-    .container { max-width: 820px; margin: 0 auto; padding: 14px; }
+    .container { max-width: 820px; margin: 0 auto; padding: 14px; transition: max-width 0.2s ease; }
+    .container.wide-week { max-width: 1320px; }
     .view { display: none; animation: fadeIn 0.16s ease; }
     .view.active { display: block; }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
@@ -149,6 +171,44 @@
     }
     label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted); margin-bottom: 5px; margin-top: 10px; }
 
+    /* Slot Color Themes */
+    .slot-card-desayuno, .week-slot-desayuno {
+      background: linear-gradient(135deg, #fffdf4, var(--c-desayuno-bg));
+      border-color: var(--c-desayuno-border);
+      border-left: 4px solid var(--c-desayuno);
+    }
+    .slot-card-desayuno .slot-title, .week-slot-desayuno .week-slot-top { color: var(--c-desayuno-text); }
+    .slot-card-desayuno .btn-slot-add, .week-slot-desayuno .btn-slot-add { background: #fef3c7; color: var(--c-desayuno-text); }
+
+    .slot-card-comida, .week-slot-comida {
+      background: linear-gradient(135deg, #f6fefb, var(--c-comida-bg));
+      border-color: var(--c-comida-border);
+      border-left: 4px solid var(--c-comida);
+    }
+    .slot-card-comida .slot-title, .week-slot-comida .week-slot-top { color: var(--c-comida-text); }
+    .slot-card-comida .btn-slot-add, .week-slot-comida .btn-slot-add { background: #d1fae5; color: var(--c-comida-text); }
+
+    .slot-card-cena, .week-slot-cena {
+      background: linear-gradient(135deg, #f6f8ff, var(--c-cena-bg));
+      border-color: var(--c-cena-border);
+      border-left: 4px solid var(--c-cena);
+    }
+    .slot-card-cena .slot-title, .week-slot-cena .week-slot-top { color: var(--c-cena-text); }
+    .slot-card-cena .btn-slot-add, .week-slot-cena .btn-slot-add { background: #e0e7ff; color: var(--c-cena-text); }
+
+    .slot-card-tareas, .week-slot-tareas {
+      background: linear-gradient(135deg, #fff7fb, var(--c-tareas-bg));
+      border-color: var(--c-tareas-border);
+      border-left: 4px solid var(--c-tareas);
+    }
+    .slot-card-tareas .slot-title, .week-slot-tareas .week-slot-top { color: var(--c-tareas-text); }
+    .slot-card-tareas .btn-slot-add, .week-slot-tareas .btn-slot-add { background: #fce7f3; color: var(--c-tareas-text); }
+
+    .dot-desayuno { background: var(--c-desayuno); }
+    .dot-comida   { background: var(--c-comida); }
+    .dot-cena     { background: var(--c-cena); }
+    .dot-tareas   { background: var(--c-tareas); }
+
     /* Calendar View */
     .week-bar {
       display: flex;
@@ -157,10 +217,10 @@
       gap: 6px;
       margin-bottom: 10px;
     }
-    .week-title { font-weight: 700; font-size: 0.92rem; text-align: center; flex: 1; }
+    .week-title { font-weight: 700; font-size: 0.95rem; text-align: center; flex: 1; text-transform: capitalize; }
     .seg-toggle {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(3, 1fr);
       background: #e2e8f0;
       padding: 3px;
       border-radius: 12px;
@@ -170,10 +230,10 @@
     .seg-btn {
       border: none;
       background: transparent;
-      padding: 7px 10px;
+      padding: 7px 6px;
       border-radius: 9px;
       font-weight: 600;
-      font-size: 0.84rem;
+      font-size: 0.82rem;
       color: var(--muted);
       cursor: pointer;
     }
@@ -207,8 +267,18 @@
     .day-pill.today:not(.active) { border-color: var(--primary); color: var(--primary-dark); }
     .day-pill .d-name { font-size: 0.68rem; text-transform: uppercase; font-weight: 600; opacity: 0.8; }
     .day-pill .d-num { font-size: 1rem; font-weight: 700; }
-    .day-dots { display: flex; gap: 3px; height: 5px; margin-top: 2px; }
-    .day-dots span { width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: 0.7; }
+    .day-dots {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      min-height: 11px;
+      margin-top: 2px;
+      padding: 2px 5px;
+      border-radius: 999px;
+    }
+    .day-pill.active .day-dots.has-dots { background: rgba(255, 255, 255, 0.92); }
+    .day-dots span { width: 6px; height: 6px; border-radius: 50%; }
 
     .slot-header {
       display: flex;
@@ -216,17 +286,18 @@
       align-items: center;
       margin-bottom: 6px;
     }
-    .slot-title { font-weight: 700; font-size: 0.94rem; display: flex; align-items: center; gap: 6px; }
+    .slot-title { font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 6px; }
     .entry-item {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
       padding: 8px 10px;
-      background: #f8fafc;
+      background: rgba(255, 255, 255, 0.9);
       border-radius: 12px;
       margin-top: 6px;
-      border: 1px solid #eef2f6;
+      border: 1px solid rgba(15, 23, 42, 0.07);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
     }
     .entry-main { flex: 1; min-width: 0; }
     .entry-title { font-weight: 600; font-size: 0.9rem; word-break: break-word; }
@@ -267,51 +338,172 @@
     }
     .drop-hover {
       outline: 2px dashed var(--primary) !important;
-      background: var(--primary-soft) !important;
+      filter: brightness(0.97);
       transform: scale(1.01);
     }
 
-    /* Week Full View */
-    .week-grid { display: flex; flex-direction: column; gap: 10px; }
-    .week-day-card { padding: 12px; margin-bottom: 0; }
+    /* Week Horizontal View */
+    .week-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(225px, 1fr));
+      gap: 10px;
+      overflow-x: auto;
+      padding-bottom: 10px;
+      scroll-snap-type: x proximity;
+      align-items: start;
+    }
+    .week-day-card {
+      padding: 11px;
+      margin-bottom: 0;
+      scroll-snap-align: start;
+      min-height: 100%;
+    }
     .week-day-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 6px;
       padding-bottom: 8px;
       margin-bottom: 8px;
       border-bottom: 1px solid var(--border);
     }
-    .week-day-head strong { font-size: 0.96rem; }
+    .week-day-head strong { font-size: 0.9rem; }
     .week-slot-box {
-      padding: 6px 8px;
-      border-radius: 10px;
-      background: #f8fafc;
-      margin-bottom: 6px;
-      border: 1px solid #eef2f6;
-      transition: background 0.12s;
+      padding: 7px 8px;
+      border-radius: 11px;
+      margin-bottom: 7px;
+      border: 1px solid transparent;
+      transition: background 0.12s, transform 0.12s;
     }
     .week-slot-box:last-child { margin-bottom: 0; }
     .week-slot-top {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 0.78rem;
+      font-size: 0.77rem;
       font-weight: 700;
-      color: var(--muted);
     }
 
-    /* Shopping List */
+    /* Month View */
+    .month-card { padding: 12px; }
+    .month-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+      margin-bottom: 6px;
+      text-align: center;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .month-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 5px;
+    }
+    .month-cell {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      min-height: 58px;
+      padding: 5px 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: transform 0.1s, border-color 0.12s, background 0.12s;
+    }
+    .month-cell:active { transform: scale(0.96); }
+    .month-cell.other-month { opacity: 0.4; background: #f1f5f9; }
+    .month-cell.today:not(.active) { border-color: var(--primary); background: #fff7ed; }
+    .month-cell.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+      box-shadow: 0 4px 10px rgba(234, 88, 12, 0.25);
+    }
+    .month-day-num { font-size: 0.88rem; font-weight: 700; line-height: 1.2; }
+    .month-dots {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 3px;
+      min-height: 12px;
+      padding: 2px 4px;
+      border-radius: 999px;
+    }
+    .month-cell.active .month-dots.has-dots { background: rgba(255, 255, 255, 0.92); }
+    .month-dots span { width: 7px; height: 7px; border-radius: 50%; }
+    .month-legend {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px 14px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .legend-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+    /* Shopping List (Swipeable) */
     .shop-add-grid { display: grid; grid-template-columns: 1fr 90px; gap: 8px; margin-bottom: 8px; }
     .shop-cat-row { display: flex; gap: 8px; }
+    .swipe-hint {
+      font-size: 0.74rem;
+      color: var(--muted);
+      text-align: center;
+      margin-bottom: 8px;
+      background: #f1f5f9;
+      padding: 5px 10px;
+      border-radius: 999px;
+    }
+    .shop-swipe-wrap {
+      position: relative;
+      overflow: hidden;
+      border-radius: 12px;
+      margin-bottom: 6px;
+      border: 1px solid #eef2f6;
+      background: #fff;
+      transition: height 0.2s ease, opacity 0.2s ease, margin-bottom 0.2s ease;
+    }
+    .shop-swipe-wrap:last-child { margin-bottom: 0; }
+    .shop-swipe-bg {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      font-weight: 700;
+      font-size: 0.85rem;
+      color: #fff;
+      pointer-events: none;
+    }
+    .shop-swipe-label-left, .shop-swipe-label-right {
+      opacity: 0;
+      transition: opacity 0.1s;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
     .shop-item {
+      position: relative;
+      z-index: 2;
+      background: #fff;
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 10px 4px;
-      border-bottom: 1px solid var(--border);
+      padding: 10px 10px;
+      touch-action: pan-y;
+      user-select: none;
+      will-change: transform;
     }
-    .shop-item:last-child { border-bottom: none; }
     .cat-tag {
       font-size: 0.72rem;
       background: #f1f5f9;
@@ -319,6 +511,39 @@
       padding: 2px 8px;
       border-radius: 999px;
       white-space: nowrap;
+    }
+
+    /* Recipe Structured Ingredients Builder */
+    .ing-builder-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+    .ing-builder-row {
+      display: grid;
+      grid-template-columns: 64px 110px 1fr 32px;
+      gap: 6px;
+      align-items: center;
+      background: #f8fafc;
+      padding: 6px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+    }
+    .ing-builder-row input, .ing-builder-row select {
+      padding: 7px 8px;
+      font-size: 0.84rem;
+      border-radius: 9px;
+    }
+    .ing-add-bar {
+      display: grid;
+      grid-template-columns: 64px 110px 1fr auto;
+      gap: 6px;
+      align-items: center;
+    }
+    .ing-add-bar input, .ing-add-bar select {
+      padding: 8px;
+      font-size: 0.85rem;
+      border-radius: 10px;
+    }
+    @media (max-width: 420px) {
+      .ing-builder-row { grid-template-columns: 56px 96px 1fr 30px; gap: 4px; }
+      .ing-add-bar { grid-template-columns: 56px 96px 1fr auto; gap: 4px; }
     }
 
     /* Inventory View */
@@ -407,7 +632,7 @@
     .recipe-name { font-weight: 700; font-size: 0.92rem; margin-bottom: 4px; }
     .recipe-sub { font-size: 0.75rem; color: var(--muted); }
 
-    /* Bottom Navigation (4 pestañas) */
+    /* Bottom Navigation */
     .bottom-nav {
       position: fixed;
       bottom: 0; left: 0; right: 0;
@@ -462,7 +687,7 @@
     .modal-sheet {
       background: #fff;
       width: 100%;
-      max-width: 600px;
+      max-width: 620px;
       max-height: 90vh;
       border-radius: 22px 22px 0 0;
       padding: 18px 16px 26px;
@@ -538,19 +763,20 @@
   <button class="icon-btn" id="btnSettings">⚙️ Familia</button>
 </header>
 
-<main class="container">
+<main class="container" id="mainContainer">
   <!-- 1. CALENDARIO -->
   <section id="view-calendar" class="view active">
     <div class="week-bar">
-      <button class="btn btn-ghost btn-sm" id="btnPrevWeek">◀</button>
-      <div class="week-title" id="weekTitle">Semana</div>
+      <button class="btn btn-ghost btn-sm" id="btnPrevPeriod">◀</button>
+      <div class="week-title" id="periodTitle">Semana</div>
       <button class="btn btn-soft btn-sm" id="btnToday">Hoy</button>
-      <button class="btn btn-ghost btn-sm" id="btnNextWeek">▶</button>
+      <button class="btn btn-ghost btn-sm" id="btnNextPeriod">▶</button>
     </div>
 
     <div class="seg-toggle">
-      <button class="seg-btn active" id="btnCalModeDay">📅 Vista por día</button>
-      <button class="seg-btn" id="btnCalModeWeek">🗓️ Semana completa</button>
+      <button class="seg-btn active" id="btnCalModeDay">📅 Día</button>
+      <button class="seg-btn" id="btnCalModeWeek">🗓️ Semana</button>
+      <button class="seg-btn" id="btnCalModeMonth">📆 Mes</button>
     </div>
 
     <!-- Vista Día -->
@@ -563,13 +789,31 @@
       <div id="calendarSlots"></div>
     </div>
 
-    <!-- Vista Semana Completa -->
+    <!-- Vista Semana Completa (Horizontal) -->
     <div id="weekViewWrap" style="display:none;">
       <div class="row-gap" style="justify-content:space-between; margin-bottom:10px;">
-        <span style="font-size:0.78rem; color:var(--muted);">Arrastra ⋮⋮ entre días para reorganizar</span>
+        <span style="font-size:0.78rem; color:var(--muted);">Desliza en horizontal · Arrastra ⋮⋮ entre días</span>
         <button class="btn btn-soft btn-sm" id="btnShareWeek">📲 Copiar menú</button>
       </div>
       <div class="week-grid" id="weekGrid"></div>
+    </div>
+
+    <!-- Vista Mes -->
+    <div id="monthViewWrap" style="display:none;">
+      <div class="card month-card">
+        <div class="month-weekdays">
+          <div>Lun</div><div>Mar</div><div>Mié</div><div>Jue</div><div>Vie</div><div>Sáb</div><div>Dom</div>
+        </div>
+        <div class="month-grid" id="monthGrid"></div>
+        <div class="month-legend">
+          <span class="legend-item"><span class="legend-dot dot-desayuno"></span>Desayuno</span>
+          <span class="legend-item"><span class="legend-dot dot-comida"></span>Comida</span>
+          <span class="legend-item"><span class="legend-dot dot-cena"></span>Cena</span>
+          <span class="legend-item"><span class="legend-dot dot-tareas"></span>Tareas y recordatorios</span>
+        </div>
+      </div>
+
+      <div id="monthDaySummary"></div>
     </div>
   </section>
 
@@ -596,8 +840,10 @@
       </form>
     </div>
 
+    <div class="swipe-hint">← Desliza a la izquierda para eliminar · a la derecha para marcar →</div>
+
     <div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
         <strong>Pendiente por comprar</strong>
         <span id="pendingCount" style="font-size:0.8rem; color:var(--muted);">0 artículos</span>
       </div>
@@ -605,7 +851,7 @@
     </div>
 
     <div class="card" id="shopDoneCard" style="display:none;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
         <strong style="color:var(--muted);">En el carrito / Comprado</strong>
         <button class="btn btn-danger btn-sm" id="btnClearDone">Limpiar comprados</button>
       </div>
@@ -615,7 +861,6 @@
 
   <!-- 3. INVENTARIO DE PLATOS -->
   <section id="view-inventory" class="view">
-    <!-- Platos hechos -->
     <div class="card">
       <div class="slot-header">
         <div class="slot-title">🍱 Platos hechos (listos para comer)</div>
@@ -624,7 +869,6 @@
       <div id="cookedList"></div>
     </div>
 
-    <!-- Despensa + Posibles automáticos -->
     <div class="card">
       <div class="slot-title" style="margin-bottom:8px;">🥦 Ingredientes que tenemos en casa</div>
       <form id="pantryForm" class="row-gap">
@@ -698,19 +942,15 @@
         </linearGradient>
       </defs>
       <rect width="120" height="120" rx="28" fill="url(#bgGrad)"/>
-      <!-- Vapor -->
       <path d="M44 33 C40 26, 48 22, 44 15" fill="none" stroke="#fed7aa" stroke-width="4.5" stroke-linecap="round"/>
       <path d="M60 30 C56 23, 64 19, 60 12" fill="none" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round"/>
       <path d="M76 33 C72 26, 80 22, 76 15" fill="none" stroke="#fed7aa" stroke-width="4.5" stroke-linecap="round"/>
-      <!-- Gorro/Tapa y Olla -->
       <path d="M36 48 C36 37, 84 37, 84 48 Z" fill="#ffedd5"/>
       <circle cx="60" cy="36" r="5" fill="#ffffff"/>
       <rect x="26" y="51" width="68" height="7" rx="3.5" fill="#ffffff"/>
       <path d="M31 58 H89 V78 C89 91, 79 98, 60 98 C41 98, 31 91, 31 78 Z" fill="#ffffff"/>
-      <!-- Asas -->
       <path d="M23 61 H31 V71 H23 C20 71, 20 61, 23 61 Z" fill="#fed7aa"/>
       <path d="M89 61 H97 C100 61, 100 71, 97 71 H89 Z" fill="#fed7aa"/>
-      <!-- Corazón hogar -->
       <path d="M60 87 C60 87, 47 78, 47 70 C47 66, 51 63, 55 64 C57.5 64.5, 59 66.5, 60 68 C61 66.5, 62.5 64.5, 65 64 C69 63, 73 66, 73 70 C73 78, 60 87, 60 87 Z" fill="#ea580c"/>
     </svg>
   `.trim();
@@ -725,7 +965,6 @@
       iconSvg.href = svgUrl;
       document.head.appendChild(iconSvg);
 
-      // Generar PNG 192x192 y Manifiesto para icono de Android al añadir a inicio
       const img = new Image();
       img.onload = () => {
         const canvas = document.createElement('canvas');
@@ -772,6 +1011,23 @@
     { key: 'cena',     label: 'Cena',     icon: '🌙' },
     { key: 'tareas',   label: 'Tareas y recordatorios', icon: '⏰' }
   ];
+  const ING_UNITS = [
+    { value: 'ud', label: 'ud' },
+    { value: 'g', label: 'gramos (g)' },
+    { value: 'kg', label: 'kg' },
+    { value: 'ml', label: 'ml' },
+    { value: 'l', label: 'litros (l)' },
+    { value: 'cucharada', label: 'cucharada' },
+    { value: 'cucharadita', label: 'cucharadita' },
+    { value: 'taza', label: 'taza' },
+    { value: 'pizca', label: 'pizca' },
+    { value: 'diente', label: 'diente' },
+    { value: 'rebanada', label: 'rebanada' },
+    { value: 'lata', label: 'lata' },
+    { value: 'manojo', label: 'manojo' },
+    { value: 'al gusto', label: 'al gusto' },
+    { value: '', label: 'sin unidad' }
+  ];
   const QUICK_PANTRY = ['Huevos', 'Patatas', 'Cebolla', 'Ajo', 'Arroz', 'Tomate', 'Leche', 'Pollo', 'Lentejas', 'Pasta', 'Zanahoria'];
 
   // ---------------- ESTADO Y ALMACENAMIENTO ----------------
@@ -788,8 +1044,9 @@
 
   let state = {
     activeTab: 'calendar',
-    calMode: 'day', // 'day' | 'week'
+    calMode: 'day', // 'day' | 'week' | 'month'
     weekOffset: 0,
+    monthOffset: 0,
     selectedDate: toDateKey(new Date()),
     recipeCat: 'Todas',
     recipeSearch: ''
@@ -812,14 +1069,78 @@
     if (word.length > 3 && word.endsWith('s')) return word.slice(0, -1);
     return word;
   }
-  function guessShopCat(ing) {
-    const s = norm(ing);
+
+  // Ingredientes estructurados + retrocompatibilidad con texto plano
+  function parseIngString(str) {
+    const clean = String(str || '').trim();
+    if (!clean) return { qty: '', unit: 'ud', name: '' };
+    const unitAliases = {
+      g: 'g', gr: 'g', gramo: 'g', gramos: 'g',
+      kg: 'kg', kilo: 'kg', kilos: 'kg',
+      ml: 'ml', l: 'l', litro: 'l', litros: 'l',
+      ud: 'ud', uds: 'ud', unidad: 'ud', unidades: 'ud',
+      cda: 'cucharada', cdas: 'cucharada', cucharada: 'cucharada', cucharadas: 'cucharada',
+      cdta: 'cucharadita', cdtas: 'cucharadita', cucharadita: 'cucharadita', cucharaditas: 'cucharadita',
+      taza: 'taza', tazas: 'taza',
+      pizca: 'pizca', pizcas: 'pizca',
+      diente: 'diente', dientes: 'diente',
+      rebanada: 'rebanada', rebanadas: 'rebanada',
+      lata: 'lata', latas: 'lata',
+      manojo: 'manojo', manojos: 'manojo'
+    };
+    const m = clean.match(/^(\d+(?:[.,/]\d+)?)\s*([a-záéíóúñ]+)?\s+(.+)$/i);
+    if (m) {
+      const qty = m[1];
+      const rawUnit = (m[2] || '').toLowerCase();
+      if (rawUnit && unitAliases[rawUnit]) {
+        return { qty, unit: unitAliases[rawUnit], name: m[3].trim() };
+      }
+      const rest = rawUnit ? `${m[2]} ${m[3]}`.trim() : m[3].trim();
+      return { qty, unit: 'ud', name: rest };
+    }
+    return { qty: '', unit: '', name: clean };
+  }
+
+  function normalizeIng(ing) {
+    if (ing && typeof ing === 'object') {
+      return {
+        qty: String(ing.qty ?? '').trim(),
+        unit: String(ing.unit ?? '').trim(),
+        name: String(ing.name ?? '').trim()
+      };
+    }
+    return parseIngString(ing);
+  }
+
+  function formatIng(ing) {
+    const o = normalizeIng(ing);
+    if (!o.name) return '';
+    if (o.unit === 'al gusto') return `${o.name} (al gusto)`;
+    const amountPart = o.qty && o.unit
+      ? (['g', 'kg', 'ml', 'l'].includes(o.unit) ? `${o.qty}${o.unit}` : `${o.qty} ${o.unit}`)
+      : (o.qty || o.unit);
+    return amountPart ? `${amountPart} de ${o.name}` : o.name;
+  }
+
+  function getIngName(ing) {
+    return normalizeIng(ing).name;
+  }
+
+  function getIngQtyText(ing) {
+    const o = normalizeIng(ing);
+    if (o.unit === 'al gusto') return 'al gusto';
+    return [o.qty, o.unit].filter(Boolean).join(' ');
+  }
+
+  function guessShopCat(ingName) {
+    const s = norm(ingName);
     if (/pollo|carne|ternera|cerdo|bacon|jamon|chorizo|salmon|merluza|atun|pescado|gamba|hamburguesa/.test(s)) return '🥩 Carne y Pescado';
     if (/leche|queso|yogur|mantequilla|nata|huevo|quesito/.test(s)) return '🥛 Lácteos y Nevera';
     if (/tomate|cebolla|ajo|patata|zanahoria|pimiento|calabacin|espinaca|brocoli|puerro|lechuga|limon|platano|manzana|aguacate|fruta|verdura|perejil/.test(s)) return '🥦 Fruta y Verdura';
     if (/pan|barra|tostada|bollo/.test(s)) return '🥖 Panadería';
     return '🥫 Despensa';
   }
+
   function toDateKey(d) {
     const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0');
     return `${y}-${m}-${day}`;
@@ -834,6 +1155,14 @@
     const diff = (day === 0 ? -6 : 1 - day) + weekOffset * 7;
     d.setDate(d.getDate() + diff);
     return d;
+  }
+  function syncOffsetsToSelected() {
+    const sel = parseDateKey(state.selectedDate);
+    const today = new Date();
+    const selMon = getMonday(sel, 0);
+    const curMon = getMonday(today, 0);
+    state.weekOffset = Math.round((selMon - curMon) / (7 * 86400000));
+    state.monthOffset = (sel.getFullYear() - today.getFullYear()) * 12 + (sel.getMonth() - today.getMonth());
   }
   function toast(msg) {
     const el = document.getElementById('toast');
@@ -972,7 +1301,13 @@
         category: 'Primeros',
         time: '45 min',
         image: '',
-        ingredients: ['300g lentejas pardinas', '1 zanahoria', '1 patata', '1 cebolla', '1 cdta pimentón'],
+        ingredients: [
+          { qty: '300', unit: 'g', name: 'lentejas pardinas' },
+          { qty: '1', unit: 'ud', name: 'zanahoria' },
+          { qty: '1', unit: 'ud', name: 'patata' },
+          { qty: '1', unit: 'ud', name: 'cebolla' },
+          { qty: '1', unit: 'cucharadita', name: 'pimentón' }
+        ],
         steps: '1. Sofríe la cebolla y zanahoria.\n2. Añade pimentón, lentejas y patata.\n3. Cubre con agua y cuece 40 minutos.',
         author: 'Casa'
       };
@@ -981,7 +1316,12 @@
         category: 'Desayunos',
         time: '10 min',
         image: '',
-        ingredients: ['2 rebanadas de pan', '1/2 aguacate', '2 huevos', 'Sal y pimienta'],
+        ingredients: [
+          { qty: '2', unit: 'rebanada', name: 'pan' },
+          { qty: '1/2', unit: 'ud', name: 'aguacate' },
+          { qty: '2', unit: 'ud', name: 'huevos' },
+          { qty: '', unit: 'al gusto', name: 'sal y pimienta' }
+        ],
         steps: '1. Tuesta el pan.\n2. Unta el aguacate machacado.\n3. Pon encima el huevo a la plancha.',
         author: 'Casa'
       };
@@ -1013,7 +1353,7 @@
   });
 
   // ---------------- DRAG & DROP TÁCTIL Y RATÓN ----------------
-  function attachDragHandlers(containerEl) {
+  function attachDragHandlers(containerEl, scrollHostEl = null) {
     containerEl.querySelectorAll('.drag-handle').forEach(handle => {
       handle.addEventListener('pointerdown', (e) => {
         e.preventDefault();
@@ -1037,9 +1377,14 @@
           ghost.style.left = ev.clientX + 'px';
           ghost.style.top = ev.clientY + 'px';
 
-          // Auto-scroll suave si está cerca de bordes en móvil
           if (ev.clientY < 85) window.scrollBy(0, -12);
           else if (ev.clientY > window.innerHeight - 85) window.scrollBy(0, 12);
+
+          if (scrollHostEl) {
+            const rect = scrollHostEl.getBoundingClientRect();
+            if (ev.clientX < rect.left + 48) scrollHostEl.scrollLeft -= 14;
+            else if (ev.clientX > rect.right - 48) scrollHostEl.scrollLeft += 14;
+          }
 
           const elUnder = document.elementFromPoint(ev.clientX, ev.clientY);
           const candidate = elUnder?.closest('[data-drop-date]');
@@ -1073,7 +1418,6 @@
           if ((toSlot === 'tareas') !== isTask) return;
           if (toDate === fromDate && toSlot === fromSlot) return;
 
-          // Mover en datos y Firebase
           data.calendar[toDate] = data.calendar[toDate] || {};
           data.calendar[toDate][toSlot] = data.calendar[toDate][toSlot] || {};
           data.calendar[toDate][toSlot][id] = entry;
@@ -1097,7 +1441,7 @@
     });
   }
 
-  // ---------------- RENDER CALENDARIO (DÍA Y SEMANA) ----------------
+  // ---------------- RENDER CALENDARIO (DÍA, SEMANA HORIZONTAL, MES) ----------------
   function buildEntryRow(dateKey, slotKey, id, item, compact = false) {
     const row = document.createElement('div');
     row.className = 'entry-item';
@@ -1141,20 +1485,72 @@
     return row;
   }
 
+  function renderSlotDotsHtml(dateKey) {
+    const dayData = data.calendar[dateKey] || {};
+    const dots = SLOTS
+      .filter(s => dayData[s.key] && Object.keys(dayData[s.key]).length > 0)
+      .map(s => `<span class="dot-${s.key}" title="${esc(s.label)}"></span>`);
+    return { html: dots.join(''), count: dots.length };
+  }
+
+  function renderDaySlotsInto(targetEl, dateKey) {
+    const dayObj = data.calendar[dateKey] || {};
+    targetEl.innerHTML = '';
+
+    SLOTS.forEach(slot => {
+      const entries = dayObj[slot.key] || {};
+      const keys = Object.keys(entries);
+      const card = document.createElement('div');
+      card.className = `card slot-card-${slot.key}`;
+      card.dataset.dropDate = dateKey;
+      card.dataset.dropSlot = slot.key;
+      card.innerHTML = `
+        <div class="slot-header">
+          <div class="slot-title">${slot.icon} ${slot.label}</div>
+          <button class="btn btn-sm btn-slot-add" data-add-slot="${slot.key}">+ Añadir</button>
+        </div>
+      `;
+      if (keys.length === 0) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'font-size:0.82rem; color:var(--muted); padding:2px 0;';
+        empty.textContent = slot.key === 'tareas' ? 'Sin tareas programadas' : 'Nada programado aún';
+        card.appendChild(empty);
+      } else {
+        keys.forEach(id => card.appendChild(buildEntryRow(dateKey, slot.key, id, entries[id], false)));
+      }
+      card.querySelector('[data-add-slot]').onclick = () => openAddCalendarModal(dateKey, slot.key);
+      targetEl.appendChild(card);
+    });
+
+    attachDragHandlers(targetEl);
+  }
+
   function renderCalendar() {
-    const mon = getMonday(new Date(), state.weekOffset);
+    const today = new Date();
+    const todayKey = toDateKey(today);
+    const mon = getMonday(today, state.weekOffset);
     const sun = new Date(mon);
     sun.setDate(sun.getDate() + 6);
 
-    const fmtShort = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' });
-    document.getElementById('weekTitle').textContent = `${fmtShort.format(mon)} – ${fmtShort.format(sun)}`;
+    const container = document.getElementById('mainContainer');
+    container.classList.toggle('wide-week', state.activeTab === 'calendar' && state.calMode === 'week');
+
+    if (state.calMode === 'month') {
+      const monthDate = new Date(today.getFullYear(), today.getMonth() + state.monthOffset, 1);
+      const fmtMonth = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' });
+      document.getElementById('periodTitle').textContent = fmtMonth.format(monthDate);
+    } else {
+      const fmtShort = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' });
+      document.getElementById('periodTitle').textContent = `${fmtShort.format(mon)} – ${fmtShort.format(sun)}`;
+    }
 
     document.getElementById('btnCalModeDay').classList.toggle('active', state.calMode === 'day');
     document.getElementById('btnCalModeWeek').classList.toggle('active', state.calMode === 'week');
+    document.getElementById('btnCalModeMonth').classList.toggle('active', state.calMode === 'month');
+
     document.getElementById('dayViewWrap').style.display = state.calMode === 'day' ? 'block' : 'none';
     document.getElementById('weekViewWrap').style.display = state.calMode === 'week' ? 'block' : 'none';
-
-    const todayKey = toDateKey(new Date());
+    document.getElementById('monthViewWrap').style.display = state.calMode === 'month' ? 'block' : 'none';
 
     if (state.calMode === 'day') {
       const dayNames = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -1165,22 +1561,21 @@
         const d = new Date(mon);
         d.setDate(mon.getDate() + i);
         const key = toDateKey(d);
-        const dayData = data.calendar[key] || {};
-        const hasMeals = ['desayuno', 'comida', 'cena'].some(s => dayData[s] && Object.keys(dayData[s]).length > 0);
-        const hasTasks = dayData.tareas && Object.keys(dayData.tareas).length > 0;
+        const dotsInfo = renderSlotDotsHtml(key);
 
         const pill = document.createElement('div');
         pill.className = 'day-pill' + (key === state.selectedDate ? ' active' : '') + (key === todayKey ? ' today' : '');
-        pill.dataset.dropDate = key; // Permite soltar un plato sobre un día de la barra superior
+        pill.dataset.dropDate = key;
         pill.innerHTML = `
           <span class="d-name">${dayNames[i]}</span>
           <span class="d-num">${d.getDate()}</span>
-          <div class="day-dots">
-            ${hasMeals ? '<span></span>' : ''}
-            ${hasTasks ? '<span style="opacity:0.45"></span>' : ''}
-          </div>
+          <div class="day-dots ${dotsInfo.count ? 'has-dots' : ''}">${dotsInfo.html}</div>
         `;
-        pill.onclick = () => { state.selectedDate = key; renderCalendar(); };
+        pill.onclick = () => {
+          state.selectedDate = key;
+          syncOffsetsToSelected();
+          renderCalendar();
+        };
         strip.appendChild(pill);
       }
 
@@ -1190,41 +1585,12 @@
       document.getElementById('selectedDayTitle').textContent =
         (state.selectedDate === todayKey ? 'Hoy · ' : '') + titleStr.charAt(0).toUpperCase() + titleStr.slice(1);
 
-      const dayObj = data.calendar[state.selectedDate] || {};
-      const slotsEl = document.getElementById('calendarSlots');
-      slotsEl.innerHTML = '';
+      renderDaySlotsInto(document.getElementById('calendarSlots'), state.selectedDate);
 
-      SLOTS.forEach(slot => {
-        const entries = dayObj[slot.key] || {};
-        const keys = Object.keys(entries);
-        const card = document.createElement('div');
-        card.className = 'card';
-        card.dataset.dropDate = state.selectedDate;
-        card.dataset.dropSlot = slot.key;
-        card.innerHTML = `
-          <div class="slot-header">
-            <div class="slot-title">${slot.icon} ${slot.label}</div>
-            <button class="btn btn-soft btn-sm" data-add-slot="${slot.key}">+ Añadir</button>
-          </div>
-        `;
-        if (keys.length === 0) {
-          const empty = document.createElement('div');
-          empty.style.cssText = 'font-size:0.82rem; color:var(--muted); padding:2px 0;';
-          empty.textContent = slot.key === 'tareas' ? 'Sin tareas programadas' : 'Nada programado aún';
-          card.appendChild(empty);
-        } else {
-          keys.forEach(id => card.appendChild(buildEntryRow(state.selectedDate, slot.key, id, entries[id], false)));
-        }
-        card.querySelector('[data-add-slot]').onclick = () => openAddCalendarModal(state.selectedDate, slot.key);
-        slotsEl.appendChild(card);
-      });
-
-      attachDragHandlers(slotsEl);
-    } else {
-      // VISTA SEMANA COMPLETA
+    } else if (state.calMode === 'week') {
       const weekGrid = document.getElementById('weekGrid');
       weekGrid.innerHTML = '';
-      const fmtDay = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'short' });
+      const fmtDay = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
 
       for (let i = 0; i < 7; i++) {
         const d = new Date(mon);
@@ -1241,30 +1607,30 @@
         dayCard.innerHTML = `
           <div class="week-day-head">
             <strong>${esc(dayTitle)}</strong>
-            <button class="btn btn-ghost btn-xs" data-open-day="${key}">Ver día</button>
+            <button class="btn btn-ghost btn-xs" data-open-day="${key}">Día</button>
           </div>
         `;
         dayCard.querySelector('[data-open-day]').onclick = () => {
           state.selectedDate = key;
+          syncOffsetsToSelected();
           state.calMode = 'day';
           renderCalendar();
         };
 
         SLOTS.forEach(slot => {
           const box = document.createElement('div');
-          box.className = 'week-slot-box';
+          box.className = `week-slot-box week-slot-${slot.key}`;
           box.dataset.dropDate = key;
           box.dataset.dropSlot = slot.key;
 
           box.innerHTML = `
             <div class="week-slot-top">
               <span>${slot.icon} ${slot.label}</span>
-              <button class="btn btn-soft btn-xs" data-w-add="${slot.key}">+</button>
+              <button class="btn btn-xs btn-slot-add" data-w-add="${slot.key}">+</button>
             </div>
           `;
           const entries = dayObj[slot.key] || {};
-          const keys = Object.keys(entries);
-          keys.forEach(id => box.appendChild(buildEntryRow(key, slot.key, id, entries[id], true)));
+          Object.keys(entries).forEach(id => box.appendChild(buildEntryRow(key, slot.key, id, entries[id], true)));
           box.querySelector('[data-w-add]').onclick = () => openAddCalendarModal(key, slot.key);
           dayCard.appendChild(box);
         });
@@ -1272,24 +1638,101 @@
         weekGrid.appendChild(dayCard);
       }
 
-      attachDragHandlers(weekGrid);
+      attachDragHandlers(weekGrid, weekGrid);
+
+    } else {
+      // VISTA MES
+      const monthFirst = new Date(today.getFullYear(), today.getMonth() + state.monthOffset, 1);
+      const targetMonth = monthFirst.getMonth();
+      const gridStart = getMonday(monthFirst, 0);
+
+      const monthGrid = document.getElementById('monthGrid');
+      monthGrid.innerHTML = '';
+
+      // 42 celdas (6 semanas completas) o 35 si cabe en 5 filas
+      const monthLast = new Date(monthFirst.getFullYear(), monthFirst.getMonth() + 1, 0);
+      const totalDaysNeeded = ((monthFirst.getDay() === 0 ? 6 : monthFirst.getDay() - 1) + monthLast.getDate());
+      const cellCount = totalDaysNeeded > 35 ? 42 : 35;
+
+      for (let i = 0; i < cellCount; i++) {
+        const d = new Date(gridStart);
+        d.setDate(gridStart.getDate() + i);
+        const key = toDateKey(d);
+        const isOther = d.getMonth() !== targetMonth;
+        const dotsInfo = renderSlotDotsHtml(key);
+
+        const cell = document.createElement('div');
+        cell.className = 'month-cell'
+          + (isOther ? ' other-month' : '')
+          + (key === state.selectedDate ? ' active' : '')
+          + (key === todayKey ? ' today' : '');
+        cell.innerHTML = `
+          <span class="month-day-num">${d.getDate()}</span>
+          <div class="month-dots ${dotsInfo.count ? 'has-dots' : ''}">${dotsInfo.html}</div>
+        `;
+        cell.onclick = () => {
+          state.selectedDate = key;
+          syncOffsetsToSelected();
+          renderCalendar();
+        };
+        monthGrid.appendChild(cell);
+      }
+
+      // Resumen interactivo del día seleccionado debajo del mes
+      const summaryWrap = document.getElementById('monthDaySummary');
+      const selDateObj = parseDateKey(state.selectedDate);
+      const fmtLong = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+      const titleStr = fmtLong.format(selDateObj);
+      summaryWrap.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin:12px 0 10px;">
+          <h3 style="margin:0; font-size:1rem;">${(state.selectedDate === todayKey ? 'Hoy · ' : '') + esc(titleStr.charAt(0).toUpperCase() + titleStr.slice(1))}</h3>
+          <button class="btn btn-soft btn-xs" id="btnMonthGoDay">Abrir vista día</button>
+        </div>
+        <div id="monthSelectedSlots"></div>
+      `;
+      document.getElementById('btnMonthGoDay').onclick = () => {
+        state.calMode = 'day';
+        renderCalendar();
+      };
+      renderDaySlotsInto(document.getElementById('monthSelectedSlots'), state.selectedDate);
     }
   }
 
   document.getElementById('btnCalModeDay').onclick = () => { state.calMode = 'day'; renderCalendar(); };
   document.getElementById('btnCalModeWeek').onclick = () => { state.calMode = 'week'; renderCalendar(); };
-  document.getElementById('btnPrevWeek').onclick = () => {
-    state.weekOffset--;
-    state.selectedDate = toDateKey(getMonday(new Date(), state.weekOffset));
+  document.getElementById('btnCalModeMonth').onclick = () => {
+    syncOffsetsToSelected();
+    state.calMode = 'month';
     renderCalendar();
   };
-  document.getElementById('btnNextWeek').onclick = () => {
-    state.weekOffset++;
-    state.selectedDate = toDateKey(getMonday(new Date(), state.weekOffset));
+
+  document.getElementById('btnPrevPeriod').onclick = () => {
+    if (state.calMode === 'month') {
+      state.monthOffset--;
+      const d = new Date(new Date().getFullYear(), new Date().getMonth() + state.monthOffset, 1);
+      state.selectedDate = toDateKey(d);
+    } else {
+      state.weekOffset--;
+      state.selectedDate = toDateKey(getMonday(new Date(), state.weekOffset));
+    }
+    syncOffsetsToSelected();
+    renderCalendar();
+  };
+  document.getElementById('btnNextPeriod').onclick = () => {
+    if (state.calMode === 'month') {
+      state.monthOffset++;
+      const d = new Date(new Date().getFullYear(), new Date().getMonth() + state.monthOffset, 1);
+      state.selectedDate = toDateKey(d);
+    } else {
+      state.weekOffset++;
+      state.selectedDate = toDateKey(getMonday(new Date(), state.weekOffset));
+    }
+    syncOffsetsToSelected();
     renderCalendar();
   };
   document.getElementById('btnToday').onclick = () => {
     state.weekOffset = 0;
+    state.monthOffset = 0;
     state.selectedDate = toDateKey(new Date());
     renderCalendar();
   };
@@ -1326,7 +1769,7 @@
     }
   };
 
-  // ---------------- RENDER LISTA DE LA COMPRA ----------------
+  // ---------------- RENDER LISTA DE LA COMPRA (SWIPE) ----------------
   function renderShopping() {
     const items = Object.entries(data.shopping || {});
     const pending = items.filter(([, v]) => !v.done).sort((a, b) => (a[1].cat || '').localeCompare(b[1].cat || ''));
@@ -1349,33 +1792,149 @@
   }
 
   function buildShopRow(id, item) {
-    const row = document.createElement('div');
-    row.className = 'shop-item';
-    row.innerHTML = `
-      <input type="checkbox" class="check-box" ${item.done ? 'checked' : ''} />
-      <div class="entry-main">
-        <div class="entry-title ${item.done ? 'done' : ''}">
-          ${esc(item.text)} ${item.qty ? `<span style="color:var(--primary-dark); font-weight:600;">(${esc(item.qty)})</span>` : ''}
-        </div>
-        <div class="entry-meta">
-          <span class="cat-tag">${esc(item.cat || '📦 Otros')}</span> · por ${esc(item.author || 'Casa')}
+    const wrap = document.createElement('div');
+    wrap.className = 'shop-swipe-wrap';
+
+    const rightMarkLabel = item.done ? '↩️ Pendiente' : '✓ Comprado';
+    wrap.innerHTML = `
+      <div class="shop-swipe-bg">
+        <span class="shop-swipe-label-left">${rightMarkLabel}</span>
+        <span class="shop-swipe-label-right">🗑️ Eliminar</span>
+      </div>
+      <div class="shop-item">
+        <input type="checkbox" class="check-box" ${item.done ? 'checked' : ''} />
+        <div class="entry-main">
+          <div class="entry-title ${item.done ? 'done' : ''}">
+            ${esc(item.text)} ${item.qty ? `<span style="color:var(--primary-dark); font-weight:600;">(${esc(item.qty)})</span>` : ''}
+          </div>
+          <div class="entry-meta">
+            <span class="cat-tag">${esc(item.cat || '📦 Otros')}</span> · por ${esc(item.author || 'Casa')}
+          </div>
         </div>
       </div>
-      <button class="btn btn-ghost btn-xs">✕</button>
     `;
-    row.querySelector('input').onchange = (e) => {
+
+    const row = wrap.querySelector('.shop-item');
+    const bg = wrap.querySelector('.shop-swipe-bg');
+    const lblLeft = wrap.querySelector('.shop-swipe-label-left');
+    const lblRight = wrap.querySelector('.shop-swipe-label-right');
+    const checkbox = wrap.querySelector('input[type="checkbox"]');
+
+    checkbox.onchange = (e) => {
       item.done = e.target.checked;
       saveLocal();
       cloudWrite(`shopping/${id}`, 'PATCH', { done: item.done });
       renderShopping();
     };
-    row.querySelector('button').onclick = () => {
-      delete data.shopping[id];
-      saveLocal();
-      cloudWrite(`shopping/${id}`, 'DELETE');
-      renderShopping();
+
+    // Gestos de deslizamiento: derecha = marcar (verde), izquierda = eliminar (rojo)
+    let startX = 0, startY = 0, dx = 0;
+    let axis = null; // null | 'x' | 'y'
+    let activePointerId = null;
+
+    row.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('input[type="checkbox"]')) return;
+      startX = e.clientX;
+      startY = e.clientY;
+      dx = 0;
+      axis = null;
+      activePointerId = e.pointerId;
+      row.style.transition = 'none';
+    });
+
+    row.addEventListener('pointermove', (e) => {
+      if (activePointerId !== e.pointerId) return;
+      const curDx = e.clientX - startX;
+      const curDy = e.clientY - startY;
+
+      if (axis === null) {
+        if (Math.abs(curDy) > 8 && Math.abs(curDy) > Math.abs(curDx)) {
+          axis = 'y';
+          activePointerId = null;
+          return;
+        }
+        if (Math.abs(curDx) > 8 && Math.abs(curDx) > Math.abs(curDy)) {
+          axis = 'x';
+          try { row.setPointerCapture(e.pointerId); } catch (err) {}
+        } else {
+          return;
+        }
+      }
+
+      if (axis === 'x') {
+        dx = curDx;
+        row.style.transform = `translateX(${dx}px)`;
+        const ratio = Math.min(1, Math.abs(dx) / 95);
+
+        if (dx > 0) {
+          bg.style.backgroundColor = `rgba(22, 163, 74, ${0.38 + ratio * 0.62})`;
+          lblLeft.style.opacity = Math.min(1, ratio * 1.2);
+          lblRight.style.opacity = 0;
+        } else if (dx < 0) {
+          bg.style.backgroundColor = `rgba(220, 38, 38, ${0.38 + ratio * 0.62})`;
+          lblRight.style.opacity = Math.min(1, ratio * 1.2);
+          lblLeft.style.opacity = 0;
+        } else {
+          bg.style.backgroundColor = 'transparent';
+          lblLeft.style.opacity = 0;
+          lblRight.style.opacity = 0;
+        }
+      }
+    });
+
+    const finishSwipe = (e) => {
+      if (activePointerId !== e.pointerId) return;
+      activePointerId = null;
+
+      if (axis !== 'x') {
+        axis = null;
+        return;
+      }
+      axis = null;
+
+      const threshold = Math.min(95, wrap.offsetWidth * 0.28);
+      row.style.transition = 'transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1)';
+
+      if (dx >= threshold) {
+        bg.style.backgroundColor = '#16a34a';
+        row.style.transform = 'translateX(105%)';
+        setTimeout(() => {
+          item.done = !item.done;
+          saveLocal();
+          cloudWrite(`shopping/${id}`, 'PATCH', { done: item.done });
+          renderShopping();
+          toast(item.done ? '✓ Marcado como comprado' : '↩️ Movido a pendiente');
+        }, 190);
+      } else if (dx <= -threshold) {
+        bg.style.backgroundColor = '#dc2626';
+        row.style.transform = 'translateX(-105%)';
+        wrap.style.height = wrap.offsetHeight + 'px';
+        requestAnimationFrame(() => {
+          wrap.style.height = '0px';
+          wrap.style.opacity = '0';
+          wrap.style.marginBottom = '0px';
+        });
+        setTimeout(() => {
+          delete data.shopping[id];
+          saveLocal();
+          cloudWrite(`shopping/${id}`, 'DELETE');
+          renderShopping();
+          toast('🗑️ Artículo eliminado');
+        }, 210);
+      } else {
+        row.style.transform = 'translateX(0)';
+        setTimeout(() => {
+          bg.style.backgroundColor = 'transparent';
+          lblLeft.style.opacity = 0;
+          lblRight.style.opacity = 0;
+        }, 200);
+      }
     };
-    return row;
+
+    row.addEventListener('pointerup', finishSwipe);
+    row.addEventListener('pointercancel', finishSwipe);
+
+    return wrap;
   }
 
   document.getElementById('shopForm').onsubmit = (e) => {
@@ -1412,7 +1971,6 @@
 
   // ---------------- RENDER INVENTARIO ----------------
   function renderInventory() {
-    // 1. Platos hechos
     const cookedEl = document.getElementById('cookedList');
     const cookedEntries = Object.entries(data.inventory.cooked || {});
     cookedEl.innerHTML = '';
@@ -1458,9 +2016,7 @@
           cloudWrite(`inventory/cooked/${id}`, 'PATCH', { portions: c.portions });
           renderInventory();
         };
-        row.querySelector('[data-act="sched"]').onclick = () => {
-          openQuickScheduleModal(c.title, c.recipeId || '');
-        };
+        row.querySelector('[data-act="sched"]').onclick = () => openQuickScheduleModal(c.title, c.recipeId || '');
         row.querySelector('[data-act="del"]').onclick = () => {
           delete data.inventory.cooked[id];
           saveLocal();
@@ -1471,7 +2027,6 @@
       });
     }
 
-    // 2. Despensa rápida + Chips sugeridos
     const pantryEntries = Object.entries(data.inventory.pantry || {});
     const pantryNamesNorm = pantryEntries.map(([, p]) => stemEs(norm(p.name)));
 
@@ -1502,7 +2057,6 @@
       tagsEl.appendChild(tag);
     });
 
-    // 3. Coincidencia automática con Recetas
     const autoEl = document.getElementById('autoCookableList');
     autoEl.innerHTML = '';
     const recEntries = Object.entries(data.recipes || {});
@@ -1512,14 +2066,14 @@
       autoEl.innerHTML = '<div class="empty-msg">Marca arriba los ingredientes que tienes en casa para ver qué recetas puedes cocinar.</div>';
     } else {
       const scored = recEntries.map(([id, r]) => {
-        const ings = (r.ingredients || []).filter(i => !/^(sal|agua|pimienta|aceite)/i.test(norm(i)));
+        const ings = (r.ingredients || []).filter(i => !/^(sal|agua|pimienta|aceite)/i.test(norm(getIngName(i))));
         const missing = [];
         let matched = 0;
-        ings.forEach(line => {
-          const lNorm = norm(line);
+        ings.forEach(ing => {
+          const lNorm = norm(getIngName(ing));
           const hit = pantryNamesNorm.some(p => p.length >= 2 && lNorm.includes(p));
           if (hit) matched++;
-          else missing.push(line);
+          else missing.push(ing);
         });
         return { id, r, total: ings.length, matched, missing };
       }).filter(x => x.total > 0 && x.matched > 0)
@@ -1532,6 +2086,7 @@
           const row = document.createElement('div');
           row.className = 'entry-item';
           const isReady = item.missing.length === 0;
+          const missingLabels = item.missing.map(getIngName);
           row.innerHTML = `
             <div class="entry-main">
               <div class="entry-title entry-link">${esc(item.r.title)}</div>
@@ -1539,7 +2094,7 @@
                 <span class="inv-badge ${isReady ? 'inv-ready' : 'inv-almost'}">
                   ${isReady ? '✅ Listo para cocinar' : `🟡 Falta ${item.missing.length}`}
                 </span>
-                ${!isReady ? ` · <span style="color:var(--muted)">${esc(item.missing.slice(0, 2).join(', '))}${item.missing.length > 2 ? '...' : ''}</span>` : ''}
+                ${!isReady ? ` · <span style="color:var(--muted)">${esc(missingLabels.slice(0, 2).join(', '))}${missingLabels.length > 2 ? '...' : ''}</span>` : ''}
               </div>
             </div>
             <div class="row-gap" style="gap:4px;">
@@ -1551,8 +2106,10 @@
           const buyBtn = row.querySelector('[data-act="buy"]');
           if (buyBtn) buyBtn.onclick = () => {
             item.missing.forEach(ing => {
+              const name = getIngName(ing) || formatIng(ing);
+              const qty = getIngQtyText(ing);
               const sid = uid();
-              const sItem = { text: ing, qty: '', cat: guessShopCat(ing), done: false, author: cfg.userName || 'Yo' };
+              const sItem = { text: name, qty, cat: guessShopCat(name), done: false, author: cfg.userName || 'Yo' };
               data.shopping[sid] = sItem;
               cloudWrite(`shopping/${sid}`, 'PUT', sItem);
             });
@@ -1566,7 +2123,6 @@
       }
     }
 
-    // 4. Lista manual de platos posibles
     const cookEl = document.getElementById('cookableList');
     const cookEntries = Object.entries(data.inventory.cookable || {});
     cookEl.innerHTML = cookEntries.length ? '' : '<div class="empty-msg" style="padding:6px;">Sin platos apuntados manualmente.</div>';
@@ -1666,7 +2222,7 @@
     const q = norm(state.recipeSearch);
     const list = Object.entries(data.recipes || {}).filter(([, r]) => {
       const matchCat = state.recipeCat === 'Todas' || r.category === state.recipeCat;
-      const ingText = norm((r.ingredients || []).join(' '));
+      const ingText = norm((r.ingredients || []).map(formatIng).join(' '));
       const matchQ = !q || norm(r.title).includes(q) || ingText.includes(q);
       return matchCat && matchQ;
     });
@@ -1859,7 +2415,7 @@
   function openRecipeDetail(id) {
     const r = data.recipes[id];
     if (!r) return;
-    const ingList = (r.ingredients || []).map(i => `<li>${esc(i)}</li>`).join('');
+    const ingList = (r.ingredients || []).map(i => `<li>${esc(formatIng(i))}</li>`).join('');
     openModal(`
       <div class="modal-head">
         <h2>📖 ${esc(r.title)}</h2>
@@ -1905,15 +2461,18 @@
   function openSendIngredientsModal(recipeId) {
     const r = data.recipes[recipeId];
     if (!r) return;
-    const rowsHtml = (r.ingredients || []).map((ing, idx) => `
-      <label class="ing-check-row" style="margin:0; font-weight:500; color:var(--text); cursor:pointer;">
-        <div class="row-gap" style="flex:1;">
-          <input type="checkbox" class="check-box ing-pick" data-idx="${idx}" checked />
-          <span>${esc(ing)}</span>
-        </div>
-        <span class="cat-tag">${esc(guessShopCat(ing))}</span>
-      </label>
-    `).join('');
+    const rowsHtml = (r.ingredients || []).map((ing, idx) => {
+      const name = getIngName(ing) || formatIng(ing);
+      return `
+        <label class="ing-check-row" style="margin:0; font-weight:500; color:var(--text); cursor:pointer;">
+          <div class="row-gap" style="flex:1;">
+            <input type="checkbox" class="check-box ing-pick" data-idx="${idx}" checked />
+            <span>${esc(formatIng(ing))}</span>
+          </div>
+          <span class="cat-tag">${esc(guessShopCat(name))}</span>
+        </label>
+      `;
+    }).join('');
 
     openModal(`
       <div class="modal-head">
@@ -1942,8 +2501,10 @@
       sheet.querySelectorAll('.ing-pick:checked').forEach(cb => {
         const ing = r.ingredients[Number(cb.dataset.idx)];
         if (!ing) return;
+        const name = getIngName(ing) || formatIng(ing);
+        const qty = getIngQtyText(ing);
         const sid = uid();
-        const item = { text: ing, qty: '', cat: guessShopCat(ing), done: false, author: cfg.userName || 'Yo' };
+        const item = { text: name, qty, cat: guessShopCat(name), done: false, author: cfg.userName || 'Yo' };
         data.shopping[sid] = item;
         cloudWrite(`shopping/${sid}`, 'PUT', item);
         count++;
@@ -2001,6 +2562,7 @@
       }
 
       state.selectedDate = dKey;
+      syncOffsetsToSelected();
       saveLocal();
       closeModal();
       renderCalendar();
@@ -2029,11 +2591,19 @@
     });
   }
 
+  function unitOptionsHtml(selectedUnit = 'ud') {
+    return ING_UNITS.map(u =>
+      `<option value="${esc(u.value)}" ${u.value === selectedUnit ? 'selected' : ''}>${esc(u.label)}</option>`
+    ).join('');
+  }
+
   function openRecipeForm(editId = null) {
     const r = editId ? data.recipes[editId] : { title: '', category: 'Primeros', time: '', image: '', ingredients: [], steps: '' };
     const catOpts = CATEGORIES.filter(c => c !== 'Todas').map(c =>
       `<option value="${esc(c)}" ${r.category === c ? 'selected' : ''}>${esc(c)}</option>`
     ).join('');
+
+    let draftIngredients = (r.ingredients || []).map(normalizeIng).filter(i => i.name);
 
     openModal(`
       <div class="modal-head">
@@ -2060,8 +2630,14 @@
         <input type="url" id="recImgUrl" value="${esc(r.image || '')}" placeholder="O pega aquí una URL de imagen (https://...)" style="margin-top:6px;" />
         <img id="recImgPreview" class="preview-img" src="${esc(r.image || '')}" style="display:${r.image ? 'block' : 'none'};" />
 
-        <label>Ingredientes (uno por línea)</label>
-        <textarea id="recIng" rows="4" placeholder="200g arroz&#10;1 pimiento rojo&#10;...">${esc((r.ingredients || []).join('\n'))}</textarea>
+        <label>Ingredientes (añade elemento a elemento)</label>
+        <div class="ing-builder-list" id="ingBuilderList"></div>
+        <div class="ing-add-bar">
+          <input type="text" id="newIngQty" placeholder="Cant." inputmode="decimal" />
+          <select id="newIngUnit">${unitOptionsHtml('ud')}</select>
+          <input type="text" id="newIngName" placeholder="Ingrediente..." />
+          <button type="button" class="btn btn-soft btn-sm" id="btnAddIng">+ Añadir</button>
+        </div>
 
         <label>Proceso / Preparación</label>
         <textarea id="recSteps" rows="5" placeholder="1. Sofríe la verdura...&#10;2. Añade el caldo...">${esc(r.steps || '')}</textarea>
@@ -2071,6 +2647,65 @@
         </div>
       </form>
     `);
+
+    const listEl = document.getElementById('ingBuilderList');
+    const qtyEl = document.getElementById('newIngQty');
+    const unitEl = document.getElementById('newIngUnit');
+    const nameEl = document.getElementById('newIngName');
+
+    function renderIngBuilder() {
+      listEl.innerHTML = '';
+      if (draftIngredients.length === 0) {
+        listEl.innerHTML = '<div style="font-size:0.8rem; color:var(--muted); padding:4px 2px;">Aún no has añadido ingredientes.</div>';
+        return;
+      }
+      draftIngredients.forEach((ing, idx) => {
+        const row = document.createElement('div');
+        row.className = 'ing-builder-row';
+        row.innerHTML = `
+          <input type="text" value="${esc(ing.qty)}" placeholder="Cant." data-f="qty" />
+          <select data-f="unit">${unitOptionsHtml(ing.unit)}</select>
+          <input type="text" value="${esc(ing.name)}" placeholder="Ingrediente" data-f="name" />
+          <button type="button" class="btn btn-danger btn-xs" title="Quitar">✕</button>
+        `;
+        row.querySelector('[data-f="qty"]').oninput = (e) => { draftIngredients[idx].qty = e.target.value.trim(); };
+        row.querySelector('[data-f="unit"]').onchange = (e) => { draftIngredients[idx].unit = e.target.value; };
+        row.querySelector('[data-f="name"]').oninput = (e) => { draftIngredients[idx].name = e.target.value; };
+        row.querySelector('button').onclick = () => {
+          draftIngredients.splice(idx, 1);
+          renderIngBuilder();
+        };
+        listEl.appendChild(row);
+      });
+    }
+
+    function addIngredientFromBar() {
+      const name = nameEl.value.trim();
+      if (!name) {
+        nameEl.focus();
+        return false;
+      }
+      draftIngredients.push({
+        qty: qtyEl.value.trim(),
+        unit: unitEl.value,
+        name
+      });
+      qtyEl.value = '';
+      nameEl.value = '';
+      renderIngBuilder();
+      qtyEl.focus();
+      return true;
+    }
+
+    document.getElementById('btnAddIng').onclick = addIngredientFromBar;
+    nameEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addIngredientFromBar();
+      }
+    });
+
+    renderIngBuilder();
 
     const imgInput = document.getElementById('recImgUrl');
     const preview = document.getElementById('recImgPreview');
@@ -2090,13 +2725,19 @@
 
     document.getElementById('recForm').onsubmit = (e) => {
       e.preventDefault();
+      if (nameEl.value.trim()) addIngredientFromBar();
+
+      const cleanIngredients = draftIngredients
+        .map(i => ({ qty: i.qty.trim(), unit: i.unit, name: i.name.trim() }))
+        .filter(i => i.name);
+
       const id = editId || uid();
       const rec = {
         title: document.getElementById('recTitle').value.trim(),
         category: document.getElementById('recCat').value,
         time: document.getElementById('recTime').value.trim(),
         image: imgInput.value.trim(),
-        ingredients: document.getElementById('recIng').value.split('\n').map(s => s.trim()).filter(Boolean),
+        ingredients: cleanIngredients,
         steps: document.getElementById('recSteps').value.trim(),
         author: r.author || cfg.userName || 'Yo'
       };
