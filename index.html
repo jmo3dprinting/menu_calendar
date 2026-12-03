@@ -74,7 +74,7 @@
       justify-content: space-between;
       box-shadow: 0 2px 12px rgba(234, 88, 12, 0.25);
     }
-    .brand-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-wrap { display: flex; align-items: center; gap: 10px; }
     .brand-logo {
       width: 40px; height: 40px;
       border-radius: 12px;
@@ -82,8 +82,8 @@
       flex-shrink: 0;
       background: #fff;
     }
-    .brand { display: flex; flex-direction: column; min-width: 0; }
-    .brand h1 { margin: 0; font-size: 1.08rem; font-weight: 700; letter-spacing: -0.2px; }
+    .brand { display: flex; flex-direction: column; }
+    .brand h1 { margin: 0; font-size: 1.1rem; font-weight: 700; letter-spacing: -0.2px; }
     .sync-pill {
       display: inline-flex;
       align-items: center;
@@ -94,9 +94,8 @@
       border-radius: 999px;
       margin-top: 2px;
       width: fit-content;
-      max-width: 100%;
     }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: #fde047; flex-shrink: 0; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #fde047; }
     .dot.online { background: #4ade80; box-shadow: 0 0 6px #4ade80; }
     .dot.error { background: #f87171; }
 
@@ -112,7 +111,6 @@
       display: flex;
       align-items: center;
       gap: 5px;
-      flex-shrink: 0;
     }
     .icon-btn:active { transform: scale(0.96); }
 
@@ -151,8 +149,8 @@
     .btn-green { background: var(--green-soft); color: var(--green); }
     .btn-ghost { background: #f1f5f9; color: var(--text); }
     .btn-danger { background: #fee2e2; color: var(--danger); }
-    .btn-sm { padding: 6px 10px; font-size: 0.8rem; border-radius: 9px; }
-    .btn-xs { padding: 4px 8px; font-size: 0.74rem; border-radius: 8px; }
+    .btn-sm { padding: 7px 11px; font-size: 0.8rem; border-radius: 10px; }
+    .btn-xs { padding: 5px 8px; font-size: 0.75rem; border-radius: 8px; }
     .btn-block { width: 100%; }
 
     /* Inputs */
@@ -161,7 +159,7 @@
       padding: 10px 12px;
       border: 1px solid var(--border);
       border-radius: 12px;
-      font-size: 0.94rem;
+      font-size: 0.95rem;
       font-family: inherit;
       background: #fff;
       color: var(--text);
@@ -243,18 +241,16 @@
       justify-content: center;
       gap: 4px;
       white-space: nowrap;
-      min-width: 0;
     }
     .seg-btn.active { background: #fff; color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
-    .tab-cnt {
+    .subtab-count {
       font-size: 0.7rem;
-      background: rgba(100, 116, 139, 0.14);
-      color: var(--muted);
+      background: rgba(15, 23, 42, 0.08);
       padding: 1px 6px;
       border-radius: 999px;
       font-weight: 700;
     }
-    .seg-btn.active .tab-cnt {
+    .seg-btn.active .subtab-count {
       background: var(--primary-soft);
       color: var(--primary-dark);
     }
@@ -263,7 +259,7 @@
       display: grid;
       grid-template-columns: repeat(7, 1fr);
       gap: 5px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
     .day-pill {
       background: var(--card);
@@ -305,7 +301,6 @@
       justify-content: space-between;
       align-items: center;
       margin-bottom: 6px;
-      gap: 8px;
     }
     .slot-title { font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 6px; }
     .entry-item {
@@ -319,20 +314,21 @@
       margin-top: 6px;
       border: 1px solid rgba(15, 23, 42, 0.07);
       box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
-      transition: opacity 0.15s, transform 0.15s;
+      transition: transform 0.12s, box-shadow 0.12s;
     }
-    .entry-item.drag-source {
-      opacity: 0.38;
-      transform: scale(0.97);
+    .entry-item.drag-armed {
+      transform: scale(1.02);
+      box-shadow: 0 6px 16px rgba(234, 88, 12, 0.22);
+      border-color: var(--primary);
     }
     .entry-main { flex: 1; min-width: 0; }
     .entry-title { font-weight: 600; font-size: 0.9rem; word-break: break-word; }
     .entry-title.done { text-decoration: line-through; color: var(--muted); }
     .entry-meta { font-size: 0.73rem; color: var(--muted); margin-top: 1px; }
     .entry-link { color: var(--primary-dark); cursor: pointer; text-decoration: underline; text-decoration-style: dotted; }
-    .check-box { width: 21px; height: 21px; accent-color: var(--green); cursor: pointer; flex-shrink: 0; }
+    .check-box { width: 22px; height: 22px; accent-color: var(--green); cursor: pointer; flex-shrink: 0; }
 
-    /* Drag & Drop (Permite scroll nativo; pulsación larga en móvil) */
+    /* Drag & Drop (No invasivo en móvil: pan-x pan-y por defecto + long-press en táctil) */
     .drag-handle {
       touch-action: pan-x pan-y;
       user-select: none;
@@ -340,13 +336,16 @@
       cursor: grab;
       color: #94a3b8;
       font-size: 1.05rem;
-      padding: 6px 6px;
-      margin: -2px 0 -2px -4px;
+      padding: 5px 6px;
       border-radius: 8px;
       line-height: 1;
       flex-shrink: 0;
+      transition: background 0.12s, color 0.12s;
     }
-    .drag-handle:active { cursor: grabbing; color: var(--primary); background: rgba(234, 88, 12, 0.08); }
+    .drag-handle.holding {
+      background: var(--primary-soft);
+      color: var(--primary-dark);
+    }
     .drag-ghost {
       position: fixed;
       z-index: 999;
@@ -358,7 +357,7 @@
       font-weight: 700;
       font-size: 0.88rem;
       box-shadow: 0 10px 25px rgba(234, 88, 12, 0.3);
-      transform: translate(-50%, -135%) scale(1.04);
+      transform: translate(-50%, -125%) scale(1.03);
       max-width: 240px;
       white-space: nowrap;
       overflow: hidden;
@@ -373,23 +372,16 @@
     /* Week Horizontal View */
     .week-grid {
       display: grid;
-      grid-template-columns: repeat(7, minmax(225px, 1fr));
+      grid-template-columns: repeat(7, minmax(215px, 1fr));
       gap: 10px;
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
       padding-bottom: 10px;
-      scroll-snap-type: x proximity;
       align-items: start;
-    }
-    @media (max-width: 640px) {
-      .week-grid {
-        grid-template-columns: repeat(7, minmax(230px, 76vw));
-      }
     }
     .week-day-card {
       padding: 11px;
       margin-bottom: 0;
-      scroll-snap-align: start;
       min-height: 100%;
     }
     .week-day-head {
@@ -440,7 +432,7 @@
       background: #f8fafc;
       border: 1px solid var(--border);
       border-radius: 12px;
-      min-height: 56px;
+      min-height: 54px;
       padding: 5px 4px;
       display: flex;
       flex-direction: column;
@@ -485,64 +477,63 @@
     .legend-item { display: inline-flex; align-items: center; gap: 5px; }
     .legend-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 
-    /* Shopping List (Agrupada por pasillos + Swipe) */
-    .shop-add-grid { display: grid; grid-template-columns: 1fr 92px; gap: 8px; margin-bottom: 8px; }
+    /* Shopping List (Swipeable + Pasillos) */
+    .shop-add-grid { display: grid; grid-template-columns: 1fr 86px; gap: 8px; margin-bottom: 8px; }
     .shop-cat-row { display: flex; gap: 8px; align-items: center; }
-    .shop-cat-row select { flex: 1; min-width: 0; }
-    .shop-auto-hint {
-      font-size: 0.72rem;
+    .shop-cat-wrap { position: relative; flex: 1; min-width: 0; }
+    .auto-cat-badge {
+      position: absolute;
+      right: 28px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 0.68rem;
+      font-weight: 700;
+      background: var(--primary-soft);
       color: var(--primary-dark);
-      margin-top: 5px;
-      min-height: 15px;
-      font-weight: 600;
-      display: flex;
-      align-items: center;
-      gap: 4px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.15s;
     }
-    .shop-summary-bar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 8px;
-      padding: 0 2px;
-    }
+    .auto-cat-badge.visible { opacity: 1; }
+
     .swipe-hint {
-      font-size: 0.73rem;
+      font-size: 0.74rem;
       color: var(--muted);
       text-align: center;
       margin-bottom: 10px;
-      background: #f1f5f9;
+      background: #e2e8f0;
       padding: 5px 10px;
       border-radius: 999px;
     }
-    .aisle-card {
-      padding: 10px 11px;
-      margin-bottom: 10px;
+    .aisle-group {
+      margin-bottom: 14px;
     }
+    .aisle-group:last-child { margin-bottom: 0; }
     .aisle-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding-bottom: 8px;
-      margin-bottom: 8px;
-      border-bottom: 1px solid var(--border);
-    }
-    .aisle-title {
+      padding: 6px 10px;
+      margin-bottom: 6px;
+      border-radius: 10px;
+      background: #f1f5f9;
+      border-left: 4px solid var(--aisle-color, #94a3b8);
+      font-size: 0.84rem;
       font-weight: 700;
-      font-size: 0.92rem;
       color: var(--text);
-      display: flex;
-      align-items: center;
-      gap: 6px;
     }
     .aisle-count {
-      font-size: 0.74rem;
+      font-size: 0.72rem;
       font-weight: 700;
-      background: var(--primary-soft);
-      color: var(--primary-dark);
-      padding: 2px 8px;
+      background: #fff;
+      color: var(--muted);
+      padding: 1px 7px;
       border-radius: 999px;
+      border: 1px solid var(--border);
     }
+
     .shop-swipe-wrap {
       position: relative;
       overflow: hidden;
@@ -579,7 +570,7 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 10px 10px;
+      padding: 10px;
       touch-action: pan-y;
       user-select: none;
       will-change: transform;
@@ -593,66 +584,65 @@
       white-space: nowrap;
     }
 
-    /* Undo Snackbar (4 segundos) */
-    .undo-snackbar {
+    /* Undo Bar (4 segundos) */
+    .undo-bar {
       position: fixed;
-      left: 12px;
-      right: 12px;
-      bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bottom));
-      max-width: 520px;
-      margin: 0 auto;
-      background: #0f172a;
+      left: 50%;
+      bottom: calc(var(--nav-h) + 12px);
+      transform: translateX(-50%) translateY(20px);
+      width: min(440px, calc(100vw - 24px));
+      background: #1e293b;
       color: #fff;
       border-radius: 14px;
-      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.35);
-      z-index: 210;
-      overflow: hidden;
-      display: none;
-      flex-direction: column;
-      animation: slideUp 0.18s ease;
-    }
-    .undo-snackbar.show { display: flex; }
-    .undo-body {
+      padding: 11px 14px 13px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      padding: 11px 12px 11px 14px;
+      gap: 12px;
+      z-index: 95;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.35);
+      opacity: 0;
+      pointer-events: none;
+      overflow: hidden;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+    .undo-bar.show {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0);
     }
     .undo-msg {
       font-size: 0.86rem;
       font-weight: 500;
-      min-width: 0;
+      flex: 1;
+      white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      white-space: nowrap;
     }
     .undo-btn {
-      background: var(--primary);
+      background: #f97316;
       color: #fff;
       border: none;
       border-radius: 9px;
-      padding: 7px 12px;
-      font-weight: 700;
+      padding: 6px 12px;
       font-size: 0.82rem;
+      font-weight: 700;
       cursor: pointer;
       flex-shrink: 0;
     }
     .undo-btn:active { transform: scale(0.95); }
-    .undo-track {
+    .undo-progress {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
       height: 3px;
-      background: rgba(255, 255, 255, 0.16);
-      width: 100%;
-    }
-    .undo-bar {
-      height: 100%;
-      width: 100%;
       background: #fb923c;
-      transform-origin: left;
+      transform-origin: left center;
     }
     @keyframes undoShrink {
-      from { width: 100%; }
-      to { width: 0%; }
+      from { transform: scaleX(1); }
+      to { transform: scaleX(0); }
     }
 
     /* Recipe Structured Ingredients Builder */
@@ -684,13 +674,11 @@
       border-radius: 10px;
     }
     @media (max-width: 420px) {
-      .ing-builder-row { grid-template-columns: 54px 92px 1fr 30px; gap: 4px; }
-      .ing-add-bar { grid-template-columns: 54px 92px 1fr auto; gap: 4px; }
+      .ing-builder-row { grid-template-columns: 56px 96px 1fr 30px; gap: 4px; }
+      .ing-add-bar { grid-template-columns: 56px 96px 1fr auto; gap: 4px; }
     }
 
     /* Inventory View */
-    .inv-panel { display: none; animation: fadeIn 0.15s ease; }
-    .inv-panel.active { display: block; }
     .inv-badge {
       font-size: 0.72rem;
       font-weight: 700;
@@ -711,7 +699,7 @@
       color: var(--primary-dark);
       padding: 5px 10px;
       border-radius: 999px;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       font-weight: 600;
     }
     .pantry-tag button {
@@ -721,7 +709,7 @@
       font-weight: 700;
       cursor: pointer;
       padding: 0 2px;
-      font-size: 0.85rem;
+      font-size: 0.88rem;
     }
 
     /* Chips & Grids */
@@ -780,7 +768,7 @@
     .bottom-nav {
       position: fixed;
       bottom: 0; left: 0; right: 0;
-      height: calc(var(--nav-h) + env(safe-area-inset-bottom));
+      height: var(--nav-h);
       background: #fff;
       border-top: 1px solid var(--border);
       display: grid;
@@ -871,8 +859,8 @@
       pointer-events: none;
       transition: opacity 0.2s;
       box-shadow: 0 4px 14px rgba(0,0,0,0.2);
-      max-width: calc(100vw - 28px);
       white-space: nowrap;
+      max-width: calc(100vw - 24px);
       overflow: hidden;
       text-overflow: ellipsis;
     }
@@ -929,9 +917,9 @@
     <!-- Vista Día -->
     <div id="dayViewWrap">
       <div class="day-strip" id="dayStrip"></div>
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
         <h2 id="selectedDayTitle" style="margin:0; font-size:1.05rem;">Hoy</h2>
-        <span style="font-size:0.72rem; color:var(--muted);">Mantén ⋮⋮ para mover</span>
+        <span style="font-size:0.74rem; color:var(--muted);">Mantén ⋮⋮ para mover</span>
       </div>
       <div id="calendarSlots"></div>
     </div>
@@ -939,7 +927,7 @@
     <!-- Vista Semana Completa (Horizontal) -->
     <div id="weekViewWrap" style="display:none;">
       <div class="row-gap" style="justify-content:space-between; margin-bottom:10px;">
-        <span style="font-size:0.74rem; color:var(--muted);">Desliza lateral · Mantén ⋮⋮ para mover</span>
+        <span style="font-size:0.75rem; color:var(--muted);">Desliza lateral · Mantén ⋮⋮ para mover</span>
         <button class="btn btn-soft btn-sm" id="btnShareWeek">📲 Copiar menú</button>
       </div>
       <div class="week-grid" id="weekGrid"></div>
@@ -956,7 +944,7 @@
           <span class="legend-item"><span class="legend-dot dot-desayuno"></span>Desayuno</span>
           <span class="legend-item"><span class="legend-dot dot-comida"></span>Comida</span>
           <span class="legend-item"><span class="legend-dot dot-cena"></span>Cena</span>
-          <span class="legend-item"><span class="legend-dot dot-tareas"></span>Tareas y recordatorios</span>
+          <span class="legend-item"><span class="legend-dot dot-tareas"></span>Tareas</span>
         </div>
       </div>
 
@@ -970,32 +958,35 @@
       <form id="shopForm">
         <div class="shop-add-grid">
           <input type="text" id="shopInput" placeholder="¿Qué hace falta comprar?" autocomplete="off" required />
-          <input type="text" id="shopQty" placeholder="Cant. (opc)" />
+          <input type="text" id="shopQty" placeholder="Cant." />
         </div>
         <div class="shop-cat-row">
-          <select id="shopCat">
-            <option value="🥦 Fruta y Verdura">🥦 Fruta y Verdura</option>
-            <option value="🥖 Panadería">🥖 Panadería</option>
-            <option value="🥩 Carne y Pescado">🥩 Carne y Pescado</option>
-            <option value="🥛 Lácteos y Nevera">🥛 Lácteos y Nevera</option>
-            <option value="🥫 Despensa">🥫 Despensa</option>
-            <option value="🧼 Hogar">🧼 Hogar</option>
-            <option value="📦 Otros">📦 Otros</option>
-          </select>
+          <div class="shop-cat-wrap">
+            <select id="shopCat">
+              <option value="🥦 Fruta y Verdura">🥦 Fruta y Verdura</option>
+              <option value="🥖 Panadería">🥖 Panadería</option>
+              <option value="🥩 Carne y Pescado">🥩 Carne y Pescado</option>
+              <option value="🥛 Lácteos y Nevera">🥛 Lácteos y Nevera</option>
+              <option value="🥫 Despensa">🥫 Despensa</option>
+              <option value="🧼 Hogar">🧼 Hogar</option>
+              <option value="📦 Otros">📦 Otros</option>
+            </select>
+            <span class="auto-cat-badge" id="autoCatBadge">✨ Auto</span>
+          </div>
           <button type="submit" class="btn btn-primary" style="white-space:nowrap;">+ Añadir</button>
         </div>
-        <div class="shop-auto-hint" id="shopAutoHint"></div>
       </form>
     </div>
 
-    <div class="swipe-hint">← Desliza a la izquierda para eliminar · a la derecha para marcar →</div>
+    <div class="swipe-hint">← Desliza izq. para borrar · dcha. para marcar →</div>
 
-    <div class="shop-summary-bar">
-      <strong>Pendiente por pasillos</strong>
-      <span id="pendingCount" style="font-size:0.8rem; color:var(--muted);">0 artículos</span>
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <strong>Pendiente por pasillos</strong>
+        <span id="pendingCount" style="font-size:0.8rem; color:var(--muted);">0 artículos</span>
+      </div>
+      <div id="shopPendingList"></div>
     </div>
-
-    <div id="shopPendingList"></div>
 
     <div class="card" id="shopDoneCard" style="display:none;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
@@ -1008,14 +999,14 @@
 
   <!-- 3. INVENTARIO DE PLATOS (CON SUB-PESTAÑAS) -->
   <section id="view-inventory" class="view">
-    <div class="seg-toggle" id="invSegToggle">
-      <button class="seg-btn active" id="btnInvTabCooked">🍱 Hechos <span class="tab-cnt" id="cntCooked">0</span></button>
-      <button class="seg-btn" id="btnInvTabPantry">🥦 En casa <span class="tab-cnt" id="cntPantry">0</span></button>
-      <button class="seg-btn" id="btnInvTabCookable">👩‍🍳 Cocinar <span class="tab-cnt" id="cntCookable">0</span></button>
+    <div class="seg-toggle" id="invSubTabs">
+      <button class="seg-btn active" data-inv-tab="cooked">🍱 Hechos <span class="subtab-count" id="cntInvCooked">0</span></button>
+      <button class="seg-btn" data-inv-tab="pantry">🥦 En casa <span class="subtab-count" id="cntInvPantry">0</span></button>
+      <button class="seg-btn" data-inv-tab="cookable">👩‍🍳 Cocinar <span class="subtab-count" id="cntInvCookable">0</span></button>
     </div>
 
     <!-- Sub-pestaña 1: Platos hechos -->
-    <div id="invPanelCooked" class="inv-panel active">
+    <div id="invPanel-cooked" class="inv-panel">
       <div class="card">
         <div class="slot-header">
           <div class="slot-title">🍱 Platos hechos (listos para comer)</div>
@@ -1026,11 +1017,11 @@
     </div>
 
     <!-- Sub-pestaña 2: Ingredientes en casa -->
-    <div id="invPanelPantry" class="inv-panel">
+    <div id="invPanel-pantry" class="inv-panel" style="display:none;">
       <div class="card">
         <div class="slot-title" style="margin-bottom:8px;">🥦 Ingredientes que tenemos en casa</div>
         <form id="pantryForm" class="row-gap">
-          <input type="text" id="pantryInput" placeholder="Ej. huevos, patatas, pollo..." required />
+          <input type="text" id="pantryInput" placeholder="Ej. huevos, patatas, pollo, arroz..." required />
           <button type="submit" class="btn btn-soft btn-sm" style="white-space:nowrap;">+ Tengo</button>
         </form>
         <div class="chips" id="pantryQuickChips" style="margin-top:8px; margin-bottom:4px;"></div>
@@ -1038,8 +1029,8 @@
       </div>
     </div>
 
-    <!-- Sub-pestaña 3: Platos que podemos cocinar -->
-    <div id="invPanelCookable" class="inv-panel">
+    <!-- Sub-pestaña 3: Qué podemos cocinar -->
+    <div id="invPanel-cookable" class="inv-panel" style="display:none;">
       <div class="card">
         <div class="slot-title" style="margin-bottom:8px;">👩‍🍳 Platos que podemos cocinar ahora</div>
         <div id="autoCookableList"></div>
@@ -1047,7 +1038,7 @@
         <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
           <strong style="font-size:0.86rem; color:var(--muted);">Lista manual de platos posibles / pensados</strong>
           <form id="cookableForm" class="row-gap" style="margin-top:8px;">
-            <input type="text" id="cookableInput" placeholder="Ej. Albóndigas (tengo carne)" required />
+            <input type="text" id="cookableInput" placeholder="Ej. Albóndigas (tengo carne picada)" required />
             <button type="submit" class="btn btn-soft btn-sm" style="white-space:nowrap;">+ Añadir</button>
           </form>
           <div id="cookableList" style="margin-top:8px;"></div>
@@ -1084,24 +1075,20 @@
   </button>
 </nav>
 
+<!-- Undo Popup (4 segundos) -->
+<div class="undo-bar" id="undoBar" role="status" aria-live="polite">
+  <span class="undo-msg" id="undoMsg">Artículo eliminado</span>
+  <button type="button" class="undo-btn" id="btnUndoDelete">Deshacer</button>
+  <div class="undo-progress" id="undoProgress"></div>
+</div>
+
 <!-- Modal -->
 <div class="modal-overlay" id="modalOverlay">
   <div class="modal-sheet" id="modalSheet"></div>
 </div>
 
-<!-- Toast normal -->
+<!-- Toast -->
 <div class="toast" id="toast"></div>
-
-<!-- Undo Snackbar (4 segundos al borrar en Compra) -->
-<div class="undo-snackbar" id="undoSnackbar" role="status" aria-live="polite">
-  <div class="undo-body">
-    <span class="undo-msg" id="undoMsg">Artículo eliminado</span>
-    <button type="button" class="undo-btn" id="undoBtn">Deshacer</button>
-  </div>
-  <div class="undo-track">
-    <div class="undo-bar" id="undoBar"></div>
-  </div>
-</div>
 
 <script>
 (() => {
@@ -1178,20 +1165,20 @@
 
   // ---------------- CONSTANTES ----------------
   const CATEGORIES = ['Todas', 'Desayunos', 'Entrantes', 'Primeros', 'Carnes', 'Pescados', 'Pasta y Arroz', 'Verduras', 'Postres', 'Otros'];
-  const AISLE_ORDER = [
-    '🥦 Fruta y Verdura',
-    '🥖 Panadería',
-    '🥩 Carne y Pescado',
-    '🥛 Lácteos y Nevera',
-    '🥫 Despensa',
-    '🧼 Hogar',
-    '📦 Otros'
-  ];
   const SLOTS = [
     { key: 'desayuno', label: 'Desayuno', icon: '☀️' },
     { key: 'comida',   label: 'Comida',   icon: '🍽️' },
     { key: 'cena',     label: 'Cena',     icon: '🌙' },
     { key: 'tareas',   label: 'Tareas y recordatorios', icon: '⏰' }
+  ];
+  const SHOP_AISLES = [
+    { name: '🥦 Fruta y Verdura', color: '#16a34a' },
+    { name: '🥖 Panadería',       color: '#d97706' },
+    { name: '🥩 Carne y Pescado', color: '#dc2626' },
+    { name: '🥛 Lácteos y Nevera',color: '#0284c7' },
+    { name: '🥫 Despensa',        color: '#ea580c' },
+    { name: '🧼 Hogar',           color: '#7c3aed' },
+    { name: '📦 Otros',           color: '#64748b' }
   ];
   const ING_UNITS = [
     { value: 'ud', label: 'ud' },
@@ -1215,10 +1202,8 @@
   // ---------------- ESTADO Y ALMACENAMIENTO ----------------
   const LOCAL_KEY = 'nuestra_cocina_data_v1';
   const CFG_KEY = 'nuestra_cocina_cfg_v1';
-  const CAT_MEM_KEY = 'nuestra_cocina_catmem_v1';
 
   let cfg = { userName: 'Yo', dbUrl: '', houseCode: '' };
-  let learnedCats = {};
   let data = {
     calendar: {},
     shopping: {},
@@ -1229,7 +1214,7 @@
   let state = {
     activeTab: 'calendar',
     calMode: 'day', // 'day' | 'week' | 'month'
-    invTab: 'cooked', // 'cooked' | 'pantry' | 'cookable'
+    invSubTab: 'cooked', // 'cooked' | 'pantry' | 'cookable'
     weekOffset: 0,
     monthOffset: 0,
     selectedDate: toDateKey(new Date()),
@@ -1238,8 +1223,8 @@
   };
 
   let sse = null;
-  let pendingUndo = null;
-  let userPickedShopCat = false;
+  let undoState = null;
+  let shopCatManualOverride = false;
 
   // ---------------- UTILIDADES ----------------
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
@@ -1255,6 +1240,49 @@
     if (word.length > 4 && word.endsWith('es')) return word.slice(0, -2);
     if (word.length > 3 && word.endsWith('s')) return word.slice(0, -1);
     return word;
+  }
+
+  // Autocategorización inteligente por pasillos (con orden específico -> general)
+  const AISLE_RULES = [
+    {
+      cat: '🧼 Hogar',
+      re: /\b(pasta de dientes|dentifrico|cepillo|hilo dental|enjuague bucal|desodorante|champu|acondicionador|gel de ducha|gel de bano|esponja|jabon|colonia|cuchilla|afeitar|compresa|tampon|panal|toallita|papel higienico|papel de cocina|servilleta|rollo de cocina|papel aluminio|papel film|albal|bolsa.*basura|detergente|suavizante|lavavajillas|estropajo|bayeta|fregona|escoba|lejia|amoniaco|limpiacristales|quitagrasas|kh7|fairy|ambientador|insecticida|pila|pilas|bombilla|vela|fosforo|cerilla|agua oxigenada|tirita|limpiador|fregasuelos|wc|bano)\b/
+    },
+    {
+      cat: '🥖 Panadería',
+      re: /\b(pan|barra|baguette|molde|pan rallado|tostada|biscote|pico|rosquilla|croissant|cruasan|magdalena|sobao|ensaimada|napolitana|palmera|bollo|bolleria|empanada|masa.*pizza|hojaldre|tortilla.*trigo|fajita|panecillo|chapata|brioche)\b/
+    },
+    {
+      cat: '🥛 Lácteos y Nevera',
+      re: /\b(leche|bebida.*avena|bebida.*soja|bebida.*almendra|yogur|kefir|cuajada|flan|natilla|arroz con leche|queso|quesito|mozzarella|parmesano|cheddar|ricotta|mascarpone|requeson|philadelphia|mantequilla|margarina|nata|crema.*cocinar|huevo|huevos|clara.*huevo|jamon cocido|jamon york|pechuga.*pavo|fiambre|tofu|hummus|guacamole|gazpacho|salmorejo|pasta fresca|ravioli|tortellini|gnocchi)\b/
+    },
+    {
+      cat: '🥩 Carne y Pescado',
+      re: /\b(pollo|pechuga|muslo|contramuslo|alita|pavo|carne|ternera|solomillo|entrecot|filete|chuleta|lomo|cerdo|costilla|secreto|carrillera|picada|hamburguesa|albondiga|salchicha|chorizo|morcilla|bacon|beicon|panceta|jamon|lacon|fuet|salami|mortadela|pate|foie|conejo|cordero|salmon|merluza|bacalao|lubina|dorada|rape|lenguado|trucha|boqueron|emperador|pez espada|atun fresco|lomo.*atun|gamba|langostino|gambon|mejillon|almeja|berberecho|calamar|sepia|pulpo|chipiron|pescado|marisco|surimi|gula)\b/
+    },
+    {
+      cat: '🥦 Fruta y Verdura',
+      re: /\b(tomate(?!.*frito|.*triturado|.*lata|.*bote)|cebolla|cebolleta|puerro|ajo|patata|boniato|batata|zanahoria|pimiento|calabacin|berenjena|pepino|lechuga|escarola|canonigo|rucula|espinaca|acelga|brocoli|coliflor|repollo|col|lombarda|judia verde|guisante|haba|alcachofa|esparrago|champinon|seta|apio|rabano|remolacha|calabaza|nabo|limon|lima|naranja|mandarina|pomelo|platano|banana|manzana|pera|melocoton|nectarina|albaricoque|ciruela|cereza|fresa|frambuesa|arandano|mora|uva|melon|sandia|pina|kiwi|mango|papaya|aguacate|granada|higo|caqui|chirimoya|fruta|verdura|ensalada|perejil|cilantro|albahaca|hierbabuena|menta|jengibre)\b/
+    },
+    {
+      cat: '🥫 Despensa',
+      re: /\b(arroz|pasta|macarron|espagueti|tallarin|fideo|cuscus|quinoa|avena|harina|levadura|maicena|azucar|sal|pimienta|especia|oregano|comino|pimenton|curcuma|curry|canela|aceite|vinagre|lenteja|garbanzo|alubia|frijol|tomate frito|tomate triturado|atun|sardina|caballa|maiz|aceituna|pepinillo|alcaparra|conserva|lata|bote|caldo|sopa|cafe|descafeinado|te|infusion|manzanilla|tilo|cacao|colacao|nesquik|chocolate|galleta|cereal|muesli|granola|mermelada|miel|nocilla|nuez|nueces|almendra|avellana|cacahuete|pistacho|anacardo|pipa|pasa|ketchup|mayonesa|mostaza|salsa|soja|agua|refresco|zumo|cerveza|vino|sidra)\b/
+    }
+  ];
+
+  function detectShopCat(ingName) {
+    const s = norm(ingName);
+    if (!s || s.length < 2) return null;
+    // Probar palabras originales y singularizadas
+    const sSingular = s.split(/\s+/).map(stemEs).join(' ');
+    for (const rule of AISLE_RULES) {
+      if (rule.re.test(s) || rule.re.test(sSingular)) return rule.cat;
+    }
+    return null;
+  }
+
+  function guessShopCat(ingName) {
+    return detectShopCat(ingName) || '📦 Otros';
   }
 
   // Ingredientes estructurados + retrocompatibilidad con texto plano
@@ -1316,45 +1344,6 @@
     return [o.qty, o.unit].filter(Boolean).join(' ');
   }
 
-  // ---------------- AUTOCATEGORIZACIÓN INTELIGENTE ----------------
-  const MULTI_CAT_RULES = [
-    { cat: '🧼 Hogar', rx: /\b(papel\s+(?:higienico|de\s+cocina|aluminio|albal|de\s+horno|vegetal|film)|bolsas?\s+de\s+basura|comida\s+(?:de|para)\s+(?:perro|gato)|arena\s+(?:de|para)\s+gato|pasta\s+de\s+dientes|cepillo\s+de\s+dientes|gel\s+de\s+bano|pastillas?\s+lavavajillas)\b/ },
-    { cat: '🥫 Despensa', rx: /\b(tomate\s+(?:frito|triturado|concentrado|tamizado|en\s+lata)|patatas?\s+(?:fritas?|de\s+bolsa|paja)|pan\s+rallado|atun\s+(?:en\s+lata|claro|en\s+aceite)|sardinas?\s+en\s+lata|mejillones?\s+en\s+escabeche|leche\s+(?:condensada|evaporada|en\s+polvo)|aceite\s+de\s+(?:oliva|girasol|coco|sesamo)|judias?\s+(?:blancas?|pintas?|negras?)|frutos?\s+secos?|crema\s+de\s+cacao|agua\s+(?:mineral|con\s+gas)|vino\s+(?:tinto|blanco|rosado))\b/ },
-    { cat: '🥖 Panadería', rx: /\b(pan\s+(?:de\s+molde|integral|de\s+centeno|bimbo|tostado|fresco)|tortillas?\s+de\s+(?:trigo|maiz)|base\s+de\s+pizza)\b/ },
-    { cat: '🥦 Fruta y Verdura', rx: /\b(judias?\s+verdes?|patatas?\s+nuevas?|tomates?\s+(?:cherry|maduros?|pera|ensalada)|cebolla\s+(?:morada|dulce|tierna)|pimiento\s+(?:rojo|verde|amarillo))\b/ },
-    { cat: '🥛 Lácteos y Nevera', rx: /\b(pasta\s+fresca|pizza\s+fresca|masa\s+(?:quebrada|hojaldre|de\s+pizza|de\s+empanada)|bebida\s+(?:de\s+avena|de\s+soja|de\s+almendras?|vegetal)|queso\s+(?:fresco|rallado|crema|curado|semicurado|de\s+cabra)|zumo\s+refrigerado)\b/ },
-    { cat: '🥩 Carne y Pescado', rx: /\b(carne\s+picada|pechuga\s+de\s+(?:pollo|pavo)|muslos?\s+de\s+pollo|jamon\s+(?:york|serrano|cocido|iberico)|pez\s+espada|lomo\s+(?:de\s+cerdo|embuchado))\b/ }
-  ];
-
-  const SINGLE_CAT_RULES = [
-    { cat: '🧼 Hogar', rx: /\b(papel|servilletas?|panuelos?|klinex|detergente|suavizante|lavavajillas|fairy|lejia|amoniaco|fregasuelos|limpiacristales|quitagrasas|kh7|multiusos|estropajo|bayeta|fregona|escoba|basura|albal|film|gel|champu|acondicionador|jabon|dentifrico|desodorante|crema|colonia|compresas?|tampon(?:es)?|panal(?:es)?|toallitas?|cuchillas?|maquinillas?|pilas?|bombillas?|velas?|cerillas?|pienso)\b/ },
-    { cat: '🥖 Panadería', rx: /\b(pan|barras?|baguette|chapata|hogaza|bimbo|picos|regana|colines|biscotes|tostadas?|tostas?|croissant|magdalenas?|sobaos?|bizcocho|napolitana|ensaimada|donut|palmera|rosquillas?|bollo|bolleria|brioche|fajitas?|wraps?|pita|churros?)\b/ },
-    { cat: '🥩 Carne y Pescado', rx: /\b(pollo|pechuga|muslos?|contramuslos?|alitas?|pavo|carne|ternera|vaca|buey|solomillo|entrecot|filetes?|chuletas?|chuleton|costillas?|cerdo|secreto|presa|cinta|albondigas?|hamburguesas?|salchichas?|chorizo|morcilla|salchichon|fuet|jamon|lacon|bacon|panceta|cordero|conejo|pato|pescado|salmon|merluza|bacalao|lubina|dorada|rape|lenguado|gallo|sardinas?|boqueron(?:es)?|anchoas?|caballa|bonito|atun|emperador|trucha|rodaballo|gambas?|langostinos?|cigalas?|mejillon(?:es)?|almejas?|berberechos?|calamares?|chipiron(?:es)?|sepia|pulpo|surimi|gulas|marisco)\b/ },
-    { cat: '🥛 Lácteos y Nevera', rx: /\b(leche|yogur(?:es)?|kefir|queso|quesitos?|mozzarella|parmesano|cheddar|gouda|edam|brie|camembert|roquefort|requeson|mascarpone|philadelphia|mantequilla|margarina|nata|huevos?|huevo|flan|natillas|cuajada|petit|actimel|tofu|hummus|guacamole|hojaldre|ravioli|tortellini|gazpacho|salmorejo)\b/ },
-    { cat: '🥦 Fruta y Verdura', rx: /\b(tomates?|cebollas?|cebolleta|ajos?|ajo|patatas?|boniato|zanahorias?|pimientos?|calabacin(?:es)?|berenjenas?|pepinos?|lechuga|escarola|rucula|canonigos|espinacas?|acelgas?|brocoli|coliflor|col|repollo|lombarda|puerros?|apio|guisantes?|habas?|alcachofas?|esparragos?|champinon(?:es)?|setas?|aguacates?|limon(?:es)?|limas?|naranjas?|mandarinas?|pomelos?|platanos?|bananas?|manzanas?|peras?|uvas?|fresas?|fresones?|frambuesas?|arandanos?|cerezas?|melocoton(?:es)?|nectarinas?|albaricoques?|ciruelas?|sandia|melon|pina|kiwi|mango|papaya|granada|higos?|calabaza|rabanos?|remolacha|jengibre|perejil|cilantro|albahaca|hierbabuena|menta|fruta|verdura|ensalada)\b/ },
-    { cat: '🥫 Despensa', rx: /\b(arroz|pasta|macarrones|espaguetis?|tallarines|fideos|lasana|canelones|cuscus|quinoa|lentejas?|garbanzos?|alubias?|harina|maicena|levadura|azucar|edulcorante|miel|mermelada|cacao|colacao|nesquik|cafe|capsulas?|te|infusion(?:es)?|manzanilla|tila|aceite|vinagre|sal|pimienta|pimenton|oregano|comino|curry|curcuma|canela|laurel|especias?|salsa|ketchup|mayonesa|mostaza|soja|caldo|avecrem|conserva|lata|aceitunas?|pepinillos?|maiz|galletas?|cereales?|muesli|avena|chocolate|nocilla|nutella|nueces?|almendras?|avellanas?|cacahuetes?|anacardos?|pistachos?|pipas?|pasas|nachos?|palomitas|agua|refresco|coca|zumos?|cerveza|vino|vermut|sidra)\b/ }
-  ];
-
-  function detectShopCategory(rawText) {
-    const clean = norm(rawText);
-    if (!clean) return { cat: '', source: '' };
-
-    if (learnedCats[clean]) {
-      return { cat: learnedCats[clean], source: 'learned' };
-    }
-    for (const rule of MULTI_CAT_RULES) {
-      if (rule.rx.test(clean)) return { cat: rule.cat, source: 'auto' };
-    }
-    for (const rule of SINGLE_CAT_RULES) {
-      if (rule.rx.test(clean)) return { cat: rule.cat, source: 'auto' };
-    }
-    return { cat: '', source: '' };
-  }
-
-  function guessShopCat(ingName) {
-    return detectShopCategory(ingName).cat || '🥫 Despensa';
-  }
-
   function toDateKey(d) {
     const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0');
     return `${y}-${m}-${day}`;
@@ -1404,58 +1393,9 @@
     data.inventory.cookable = data.inventory.cookable || {};
   }
 
-  // ---------------- UNDO POPUP (4 SEGUNDOS EN COMPRA) ----------------
-  function hideUndoSnackbar() {
-    const barWrap = document.getElementById('undoSnackbar');
-    barWrap.classList.remove('show');
-    if (pendingUndo && pendingUndo.timer) {
-      clearTimeout(pendingUndo.timer);
-    }
-    pendingUndo = null;
-  }
-
-  function showUndoShopping(entries, labelText) {
-    if (pendingUndo && pendingUndo.timer) {
-      clearTimeout(pendingUndo.timer);
-    }
-    const barWrap = document.getElementById('undoSnackbar');
-    const msgEl = document.getElementById('undoMsg');
-    const barEl = document.getElementById('undoBar');
-
-    msgEl.textContent = labelText;
-    barWrap.classList.add('show');
-
-    // Reiniciar animación de 4 segundos
-    barEl.style.animation = 'none';
-    void barEl.offsetWidth;
-    barEl.style.animation = 'undoShrink 4s linear forwards';
-
-    pendingUndo = {
-      entries,
-      timer: setTimeout(() => {
-        hideUndoSnackbar();
-      }, 4000)
-    };
-  }
-
-  document.getElementById('undoBtn').onclick = () => {
-    if (!pendingUndo || !pendingUndo.entries) return;
-    const toRestore = pendingUndo.entries;
-    hideUndoSnackbar();
-
-    toRestore.forEach(({ id, item }) => {
-      data.shopping[id] = item;
-      cloudWrite(`shopping/${id}`, 'PUT', item);
-    });
-    saveLocal();
-    renderShopping();
-    toast(toRestore.length > 1 ? `↩️ ${toRestore.length} artículos restaurados` : '↩️ Artículo restaurado');
-  };
-
   // ---------------- PERSISTENCIA + FIREBASE ----------------
   function saveLocal() { try { localStorage.setItem(LOCAL_KEY, JSON.stringify(data)); } catch (e) {} }
   function saveCfg() { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); }
-  function saveLearnedCats() { try { localStorage.setItem(CAT_MEM_KEY, JSON.stringify(learnedCats)); } catch (e) {} }
   function isCloudEnabled() { return Boolean(cfg.dbUrl && cfg.houseCode); }
   function setSyncUI(status, text) {
     const dot = document.getElementById('syncDot');
@@ -1546,9 +1486,6 @@
     const params = new URLSearchParams(location.search);
     const savedCfg = localStorage.getItem(CFG_KEY);
     if (savedCfg) { try { cfg = Object.assign(cfg, JSON.parse(savedCfg)); } catch (e) {} }
-    const savedMem = localStorage.getItem(CAT_MEM_KEY);
-    if (savedMem) { try { learnedCats = JSON.parse(savedMem) || {}; } catch (e) {} }
-
     if (params.get('db') && params.get('casa')) {
       cfg.dbUrl = sanitizeDbUrl(params.get('db'));
       cfg.houseCode = sanitizeHouse(params.get('casa'));
@@ -1618,206 +1555,159 @@
     });
   });
 
-  // ---------------- DRAG & DROP NO INVASIVO (SCROLL NATIVO + LONG-PRESS EN MÓVIL) ----------------
+  // ---------------- DRAG & DROP MEJORADO (NO INVASIVO EN MÓVIL) ----------------
   function attachDragHandlers(containerEl, scrollHostEl = null) {
     containerEl.querySelectorAll('.drag-handle').forEach(handle => {
-      const fromDate = handle.dataset.dragDate;
-      const fromSlot = handle.dataset.dragSlot;
-      const id = handle.dataset.dragId;
-
-      const executeDrop = (entry, clientX, clientY) => {
-        const elUnder = document.elementFromPoint(clientX, clientY);
-        const target = elUnder?.closest('[data-drop-date]');
-        if (!target) return;
-
-        const isTask = fromSlot === 'tareas';
-        const toDate = target.dataset.dropDate;
-        const toSlot = target.dataset.dropSlot || fromSlot;
-        if ((toSlot === 'tareas') !== isTask) return;
-        if (toDate === fromDate && toSlot === fromSlot) return;
-
-        data.calendar[toDate] = data.calendar[toDate] || {};
-        data.calendar[toDate][toSlot] = data.calendar[toDate][toSlot] || {};
-        data.calendar[toDate][toSlot][id] = entry;
-        delete data.calendar[fromDate][fromSlot][id];
-
-        saveLocal();
-        cloudWrite(`calendar/${fromDate}/${fromSlot}/${id}`, 'DELETE');
-        cloudWrite(`calendar/${toDate}/${toSlot}/${id}`, 'PUT', entry);
-
-        const dObj = parseDateKey(toDate);
-        const dayLbl = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric' }).format(dObj);
-        const slotLbl = SLOTS.find(s => s.key === toSlot)?.label || '';
-        renderCalendar();
-        toast(`Movido a ${dayLbl} · ${slotLbl}`);
-      };
-
-      const updateHighlightAndScroll = (clientX, clientY, ghost, isTask) => {
-        ghost.style.left = clientX + 'px';
-        ghost.style.top = clientY + 'px';
-
-        if (clientY < 85) window.scrollBy(0, -10);
-        else if (clientY > window.innerHeight - 85) window.scrollBy(0, 10);
-
-        if (scrollHostEl) {
-          const rect = scrollHostEl.getBoundingClientRect();
-          if (clientX < rect.left + 44) scrollHostEl.scrollLeft -= 14;
-          else if (clientX > rect.right - 44) scrollHostEl.scrollLeft += 14;
-        }
-
-        const elUnder = document.elementFromPoint(clientX, clientY);
-        const candidate = elUnder?.closest('[data-drop-date]');
-        let validTarget = null;
-        if (candidate) {
-          const tSlot = candidate.dataset.dropSlot || fromSlot;
-          if ((tSlot === 'tareas') === isTask) validTarget = candidate;
-        }
-        return validTarget;
-      };
-
-      // 1) MODO TÁCTIL (ANDROID): Pulsación larga (260ms) para no invadir el scroll lateral
-      let holdTimer = null;
-      let touchDragging = false;
-      let touchMovedBeforeHold = false;
-      let tStartX = 0, tStartY = 0;
-      let ghost = null;
-      let lastTarget = null;
-      let prevSnap = '';
-
-      const cleanTouchDrag = () => {
-        clearTimeout(holdTimer);
-        holdTimer = null;
-        if (ghost) { ghost.remove(); ghost = null; }
-        if (lastTarget) { lastTarget.classList.remove('drop-hover'); lastTarget = null; }
-        const rowEl = handle.closest('.entry-item');
-        if (rowEl) rowEl.classList.remove('drag-source');
-        if (scrollHostEl && touchDragging) {
-          scrollHostEl.style.scrollSnapType = prevSnap;
-        }
-        touchDragging = false;
-      };
-
-      handle.addEventListener('touchstart', (e) => {
-        if (e.touches.length !== 1) return;
+      handle.addEventListener('pointerdown', (e) => {
+        const fromDate = handle.dataset.dragDate;
+        const fromSlot = handle.dataset.dragSlot;
+        const id = handle.dataset.dragId;
         const entry = data.calendar[fromDate]?.[fromSlot]?.[id];
         if (!entry) return;
 
-        const t = e.touches[0];
-        tStartX = t.clientX;
-        tStartY = t.clientY;
-        touchDragging = false;
-        touchMovedBeforeHold = false;
+        const isMouse = e.pointerType === 'mouse';
+        if (isMouse) e.preventDefault();
 
-        holdTimer = setTimeout(() => {
-          touchDragging = true;
-          if (navigator.vibrate) {
-            try { navigator.vibrate(25); } catch (err) {}
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const isTask = fromSlot === 'tareas';
+        const rowEl = handle.closest('.entry-item');
+
+        let isDragging = false;
+        let holdTimer = null;
+        let ghost = null;
+        let lastTarget = null;
+        let lastClientX = startX;
+        let lastClientY = startY;
+
+        const beginDrag = () => {
+          if (isDragging) return;
+          isDragging = true;
+          handle.classList.add('holding');
+          if (rowEl) rowEl.classList.add('drag-armed');
+          if (!isMouse && navigator.vibrate) {
+            try { navigator.vibrate(20); } catch (err) {}
           }
-          if (scrollHostEl) {
-            prevSnap = scrollHostEl.style.scrollSnapType;
-            scrollHostEl.style.scrollSnapType = 'none';
-          }
-          const rowEl = handle.closest('.entry-item');
-          if (rowEl) rowEl.classList.add('drag-source');
 
           ghost = document.createElement('div');
           ghost.className = 'drag-ghost';
           ghost.textContent = entry.title || entry.text;
-          ghost.style.left = tStartX + 'px';
-          ghost.style.top = tStartY + 'px';
+          ghost.style.left = lastClientX + 'px';
+          ghost.style.top = lastClientY + 'px';
           document.body.appendChild(ghost);
-        }, 260);
-      }, { passive: true });
+        };
 
-      handle.addEventListener('touchmove', (e) => {
-        if (!e.touches.length) return;
-        const t = e.touches[0];
-
-        if (!touchDragging) {
-          // Si el usuario mueve el dedo > 8px antes de 260ms, está haciendo scroll lateral/vertical: cancelar sin interferir
-          if (Math.hypot(t.clientX - tStartX, t.clientY - tStartY) > 8) {
-            touchMovedBeforeHold = true;
-            clearTimeout(holdTimer);
-            holdTimer = null;
-          }
-          return;
+        if (!isMouse) {
+          // En móvil/táctil: esperar 260ms de pulsación sostenida para no interferir con el scroll
+          holdTimer = setTimeout(beginDrag, 260);
         }
 
-        // Ya estamos arrastrando: bloquear scroll nativo y mover fantasma
-        if (e.cancelable) e.preventDefault();
-        const isTask = fromSlot === 'tareas';
-        const validTarget = updateHighlightAndScroll(t.clientX, t.clientY, ghost, isTask);
-        if (lastTarget && lastTarget !== validTarget) lastTarget.classList.remove('drop-hover');
-        if (validTarget) validTarget.classList.add('drop-hover');
-        lastTarget = validTarget;
-      }, { passive: false });
-
-      handle.addEventListener('touchend', (e) => {
-        if (!touchDragging) {
-          clearTimeout(holdTimer);
-          holdTimer = null;
-          if (!touchMovedBeforeHold && e.changedTouches.length) {
-            toast('Mantén pulsado ⋮⋮ para mover a otro día');
+        const updateHover = (cx, cy) => {
+          if (ghost) {
+            ghost.style.left = cx + 'px';
+            ghost.style.top = cy + 'px';
           }
-          return;
-        }
-        const entry = data.calendar[fromDate]?.[fromSlot]?.[id];
-        const t = e.changedTouches[0];
-        cleanTouchDrag();
-        if (entry && t) executeDrop(entry, t.clientX, t.clientY);
-      });
 
-      handle.addEventListener('touchcancel', cleanTouchDrag);
+          if (cy < 80) window.scrollBy(0, -10);
+          else if (cy > window.innerHeight - 80) window.scrollBy(0, 10);
 
-      // 2) MODO RATÓN (ESCRITORIO): Umbral de 5px para no activar por clic accidental
-      handle.addEventListener('pointerdown', (e) => {
-        if (e.pointerType !== 'mouse' || e.button !== 0) return;
-        e.preventDefault();
-        const entry = data.calendar[fromDate]?.[fromSlot]?.[id];
-        if (!entry) return;
-
-        const mStartX = e.clientX, mStartY = e.clientY;
-        let mouseDragging = false;
-        let mGhost = null;
-        let mLastTarget = null;
-        const isTask = fromSlot === 'tareas';
-
-        const onMove = (ev) => {
-          if (!mouseDragging) {
-            if (Math.hypot(ev.clientX - mStartX, ev.clientY - mStartY) < 5) return;
-            mouseDragging = true;
-            const rowEl = handle.closest('.entry-item');
-            if (rowEl) rowEl.classList.add('drag-source');
-            mGhost = document.createElement('div');
-            mGhost.className = 'drag-ghost';
-            mGhost.textContent = entry.title || entry.text;
-            document.body.appendChild(mGhost);
+          if (scrollHostEl) {
+            const rect = scrollHostEl.getBoundingClientRect();
+            if (cx < rect.left + 26) scrollHostEl.scrollLeft -= 10;
+            else if (cx > rect.right - 26) scrollHostEl.scrollLeft += 10;
           }
-          const validTarget = updateHighlightAndScroll(ev.clientX, ev.clientY, mGhost, isTask);
-          if (mLastTarget && mLastTarget !== validTarget) mLastTarget.classList.remove('drop-hover');
+
+          const elUnder = document.elementFromPoint(cx, cy);
+          const candidate = elUnder?.closest('[data-drop-date]');
+          let validTarget = null;
+          if (candidate) {
+            const tSlot = candidate.dataset.dropSlot || fromSlot;
+            if ((tSlot === 'tareas') === isTask) validTarget = candidate;
+          }
+
+          if (lastTarget && lastTarget !== validTarget) lastTarget.classList.remove('drop-hover');
           if (validTarget) validTarget.classList.add('drop-hover');
-          mLastTarget = validTarget;
+          lastTarget = validTarget;
         };
 
-        const cleanupMouse = () => {
-          if (mGhost) mGhost.remove();
-          if (mLastTarget) mLastTarget.classList.remove('drop-hover');
-          const rowEl = handle.closest('.entry-item');
-          if (rowEl) rowEl.classList.remove('drag-source');
-          window.removeEventListener('pointermove', onMove);
-          window.removeEventListener('pointerup', onUp);
-          window.removeEventListener('pointercancel', cleanupMouse);
+        const cleanup = () => {
+          if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+          handle.classList.remove('holding');
+          if (rowEl) rowEl.classList.remove('drag-armed');
+          if (ghost) { ghost.remove(); ghost = null; }
+          if (lastTarget) { lastTarget.classList.remove('drop-hover'); lastTarget = null; }
+          window.removeEventListener('pointermove', onPointerMove);
+          window.removeEventListener('pointerup', onPointerUp);
+          window.removeEventListener('pointercancel', cleanup);
+          window.removeEventListener('touchmove', onTouchMoveBlock);
+          window.removeEventListener('touchcancel', cleanup);
         };
 
-        const onUp = (ev) => {
-          const wasDragging = mouseDragging;
-          cleanupMouse();
-          if (wasDragging) executeDrop(entry, ev.clientX, ev.clientY);
+        // Bloquea scroll nativo SOLO si ya se activó el drag tras la pulsación sostenida
+        const onTouchMoveBlock = (tev) => {
+          if (isDragging && tev.cancelable) {
+            tev.preventDefault();
+          }
         };
 
-        window.addEventListener('pointermove', onMove);
-        window.addEventListener('pointerup', onUp);
-        window.addEventListener('pointercancel', cleanupMouse);
+        const onPointerMove = (ev) => {
+          lastClientX = ev.clientX;
+          lastClientY = ev.clientY;
+          const dist = Math.hypot(ev.clientX - startX, ev.clientY - startY);
+
+          if (!isDragging) {
+            if (isMouse) {
+              if (dist > 4) beginDrag();
+              else return;
+            } else {
+              // Si el usuario mueve el dedo antes de los 260ms, quiere hacer scroll -> cancelar drag
+              if (dist > 8) {
+                cleanup();
+              }
+              return;
+            }
+          }
+
+          updateHover(ev.clientX, ev.clientY);
+        };
+
+        const onPointerUp = (ev) => {
+          const wasDragging = isDragging;
+          const cx = ev.clientX;
+          const cy = ev.clientY;
+          cleanup();
+          if (!wasDragging) return;
+
+          const elUnder = document.elementFromPoint(cx, cy);
+          const target = elUnder?.closest('[data-drop-date]');
+          if (!target) return;
+
+          const toDate = target.dataset.dropDate;
+          const toSlot = target.dataset.dropSlot || fromSlot;
+          if ((toSlot === 'tareas') !== isTask) return;
+          if (toDate === fromDate && toSlot === fromSlot) return;
+
+          data.calendar[toDate] = data.calendar[toDate] || {};
+          data.calendar[toDate][toSlot] = data.calendar[toDate][toSlot] || {};
+          data.calendar[toDate][toSlot][id] = entry;
+          delete data.calendar[fromDate][fromSlot][id];
+
+          saveLocal();
+          cloudWrite(`calendar/${fromDate}/${fromSlot}/${id}`, 'DELETE');
+          cloudWrite(`calendar/${toDate}/${toSlot}/${id}`, 'PUT', entry);
+
+          const dObj = parseDateKey(toDate);
+          const dayLbl = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric' }).format(dObj);
+          const slotLbl = SLOTS.find(s => s.key === toSlot)?.label || '';
+          renderCalendar();
+          toast(`Movido a ${dayLbl} · ${slotLbl}`);
+        };
+
+        window.addEventListener('touchmove', onTouchMoveBlock, { passive: false });
+        window.addEventListener('touchcancel', cleanup);
+        window.addEventListener('pointermove', onPointerMove, { passive: true });
+        window.addEventListener('pointerup', onPointerUp);
+        window.addEventListener('pointercancel', cleanup);
       });
     });
   }
@@ -2147,7 +2037,44 @@
     }
   };
 
-  // ---------------- RENDER LISTA DE LA COMPRA (AGRUPADA POR PASILLOS + UNDO 4s) ----------------
+  // ---------------- UNDO POPUP (4 SEGUNDOS) ----------------
+  function hideUndoPopup() {
+    if (undoState?.timer) clearTimeout(undoState.timer);
+    undoState = null;
+    document.getElementById('undoBar').classList.remove('show');
+  }
+
+  function showUndoPopup(deletedEntries, label) {
+    if (undoState?.timer) clearTimeout(undoState.timer);
+    const bar = document.getElementById('undoBar');
+    const msgEl = document.getElementById('undoMsg');
+    const prog = document.getElementById('undoProgress');
+
+    msgEl.textContent = label;
+    prog.style.animation = 'none';
+    void prog.offsetWidth;
+    prog.style.animation = 'undoShrink 4s linear forwards';
+
+    bar.classList.add('show');
+    undoState = {
+      items: deletedEntries,
+      timer: setTimeout(hideUndoPopup, 4000)
+    };
+  }
+
+  document.getElementById('btnUndoDelete').onclick = () => {
+    if (!undoState || !undoState.items.length) return;
+    undoState.items.forEach(({ id, item }) => {
+      data.shopping[id] = item;
+      cloudWrite(`shopping/${id}`, 'PUT', item);
+    });
+    saveLocal();
+    hideUndoPopup();
+    renderShopping();
+    toast('↩️ Eliminación deshecha');
+  };
+
+  // ---------------- RENDER LISTA DE LA COMPRA (PASILLOS + SWIPE + AUTOCAT) ----------------
   function renderShopping() {
     const items = Object.entries(data.shopping || {});
     const pending = items.filter(([, v]) => !v.done);
@@ -2162,33 +2089,35 @@
     pendingEl.innerHTML = '';
 
     if (pending.length === 0) {
-      pendingEl.innerHTML = '<div class="card"><div class="empty-msg">¡Lista vacía! No hace falta comprar nada.</div></div>';
+      pendingEl.innerHTML = '<div class="empty-msg">¡Lista vacía! No hace falta comprar nada.</div>';
     } else {
-      // Agrupar por pasillo
-      const grouped = new Map();
-      AISLE_ORDER.forEach(aisle => grouped.set(aisle, []));
+      // Agrupar visualmente por pasillos
+      const groupsMap = new Map();
+      SHOP_AISLES.forEach(a => groupsMap.set(a.name, []));
+
       pending.forEach(([id, item]) => {
-        const cat = item.cat || '📦 Otros';
-        if (!grouped.has(cat)) grouped.set(cat, []);
-        grouped.get(cat).push([id, item]);
+        const catName = item.cat || '📦 Otros';
+        if (!groupsMap.has(catName)) groupsMap.set(catName, []);
+        groupsMap.get(catName).push([id, item]);
       });
 
-      grouped.forEach((aisleItems, aisleName) => {
-        if (aisleItems.length === 0) return;
-        aisleItems.sort((a, b) => (a[1].text || '').localeCompare(b[1].text || ''));
+      groupsMap.forEach((groupItems, aisleName) => {
+        if (groupItems.length === 0) return;
+        groupItems.sort((a, b) => (a[1].text || '').localeCompare(b[1].text || ''));
 
-        const aisleCard = document.createElement('div');
-        aisleCard.className = 'card aisle-card';
-        aisleCard.innerHTML = `
-          <div class="aisle-header">
-            <div class="aisle-title">${esc(aisleName)}</div>
-            <span class="aisle-count">${aisleItems.length}</span>
+        const aisleMeta = SHOP_AISLES.find(a => a.name === aisleName) || { name: aisleName, color: '#64748b' };
+        const groupEl = document.createElement('div');
+        groupEl.className = 'aisle-group';
+        groupEl.innerHTML = `
+          <div class="aisle-header" style="--aisle-color: ${aisleMeta.color};">
+            <span>${esc(aisleName)}</span>
+            <span class="aisle-count">${groupItems.length}</span>
           </div>
           <div class="aisle-items"></div>
         `;
-        const itemsContainer = aisleCard.querySelector('.aisle-items');
-        aisleItems.forEach(([id, item]) => itemsContainer.appendChild(buildShopRow(id, item, false)));
-        pendingEl.appendChild(aisleCard);
+        const itemsWrap = groupEl.querySelector('.aisle-items');
+        groupItems.forEach(([id, item]) => itemsWrap.appendChild(buildShopRow(id, item, false)));
+        pendingEl.appendChild(groupEl);
       });
     }
 
@@ -2327,7 +2256,7 @@
           saveLocal();
           cloudWrite(`shopping/${id}`, 'DELETE');
           renderShopping();
-          showUndoShopping([{ id, item: snapshot }], `🗑️ "${snapshot.text}" eliminado`);
+          showUndoPopup([{ id, item: snapshot }], `🗑️ "${snapshot.text}" eliminado`);
         }, 210);
       } else {
         row.style.transform = 'translateX(0)';
@@ -2345,32 +2274,33 @@
     return wrap;
   }
 
-  // Eventos del formulario de Compra + Autocategorización en tiempo real
+  // Autocategorización inteligente en tiempo real al escribir
   const shopInputEl = document.getElementById('shopInput');
   const shopCatEl = document.getElementById('shopCat');
-  const shopAutoHintEl = document.getElementById('shopAutoHint');
-
-  shopInputEl.addEventListener('input', () => {
-    if (userPickedShopCat) return;
-    const text = shopInputEl.value.trim();
-    if (!text) {
-      shopAutoHintEl.textContent = '';
-      return;
-    }
-    const res = detectShopCategory(text);
-    if (res.cat) {
-      shopCatEl.value = res.cat;
-      shopAutoHintEl.textContent = res.source === 'learned'
-        ? `✨ Pasillo recordado: ${res.cat}`
-        : `✨ Pasillo detectado: ${res.cat}`;
-    } else {
-      shopAutoHintEl.textContent = '';
-    }
-  });
+  const autoCatBadgeEl = document.getElementById('autoCatBadge');
 
   shopCatEl.addEventListener('change', () => {
-    userPickedShopCat = true;
-    shopAutoHintEl.textContent = '📌 Pasillo elegido manualmente';
+    shopCatManualOverride = true;
+    autoCatBadgeEl.classList.remove('visible');
+  });
+
+  shopInputEl.addEventListener('input', () => {
+    const val = shopInputEl.value.trim();
+    if (!val) {
+      shopCatManualOverride = false;
+      autoCatBadgeEl.classList.remove('visible');
+      return;
+    }
+    if (shopCatManualOverride) return;
+
+    const detected = detectShopCat(val);
+    if (detected) {
+      shopCatEl.value = detected;
+      autoCatBadgeEl.classList.add('visible');
+    } else {
+      shopCatEl.value = '📦 Otros';
+      autoCatBadgeEl.classList.remove('visible');
+    }
   });
 
   document.getElementById('shopForm').onsubmit = (e) => {
@@ -2378,19 +2308,7 @@
     const text = shopInputEl.value.trim();
     if (!text) return;
 
-    let finalCat = shopCatEl.value;
-    if (!userPickedShopCat) {
-      const detected = detectShopCategory(text);
-      if (detected.cat) finalCat = detected.cat;
-    } else {
-      // Guardar preferencia si el usuario eligió manualmente un pasillo
-      const key = norm(text);
-      if (key) {
-        learnedCats[key] = finalCat;
-        saveLearnedCats();
-      }
-    }
-
+    const finalCat = shopCatManualOverride ? shopCatEl.value : guessShopCat(text);
     const id = uid();
     const item = {
       text,
@@ -2405,52 +2323,47 @@
 
     shopInputEl.value = '';
     document.getElementById('shopQty').value = '';
-    userPickedShopCat = false;
-    shopAutoHintEl.textContent = '';
+    shopCatManualOverride = false;
+    autoCatBadgeEl.classList.remove('visible');
     renderShopping();
   };
 
   document.getElementById('btnClearDone').onclick = () => {
-    const removed = [];
+    const deletedBatch = [];
     Object.entries(data.shopping).forEach(([id, item]) => {
       if (item.done) {
-        removed.push({ id, item: { ...item } });
+        deletedBatch.push({ id, item: { ...item } });
         delete data.shopping[id];
         cloudWrite(`shopping/${id}`, 'DELETE');
       }
     });
-    if (removed.length === 0) return;
+    if (!deletedBatch.length) return;
     saveLocal();
     renderShopping();
-    showUndoShopping(
-      removed,
-      removed.length === 1
-        ? `🗑️ "${removed[0].item.text}" eliminado`
-        : `🗑️ ${removed.length} comprados eliminados`
-    );
+    showUndoPopup(deletedBatch, `🗑️ ${deletedBatch.length} comprados eliminados`);
   };
 
   // ---------------- RENDER INVENTARIO (CON SUB-PESTAÑAS) ----------------
-  function updateInventoryTabUI() {
-    document.getElementById('btnInvTabCooked').classList.toggle('active', state.invTab === 'cooked');
-    document.getElementById('btnInvTabPantry').classList.toggle('active', state.invTab === 'pantry');
-    document.getElementById('btnInvTabCookable').classList.toggle('active', state.invTab === 'cookable');
-
-    document.getElementById('invPanelCooked').classList.toggle('active', state.invTab === 'cooked');
-    document.getElementById('invPanelPantry').classList.toggle('active', state.invTab === 'pantry');
-    document.getElementById('invPanelCookable').classList.toggle('active', state.invTab === 'cookable');
-  }
-
-  document.getElementById('btnInvTabCooked').onclick = () => { state.invTab = 'cooked'; updateInventoryTabUI(); };
-  document.getElementById('btnInvTabPantry').onclick = () => { state.invTab = 'pantry'; updateInventoryTabUI(); };
-  document.getElementById('btnInvTabCookable').onclick = () => { state.invTab = 'cookable'; updateInventoryTabUI(); };
+  document.querySelectorAll('[data-inv-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.invSubTab = btn.dataset.invTab;
+      renderInventory();
+    });
+  });
 
   function renderInventory() {
-    updateInventoryTabUI();
+    // Actualizar estado activo de las sub-pestañas
+    document.querySelectorAll('[data-inv-tab]').forEach(b => {
+      b.classList.toggle('active', b.dataset.invTab === state.invSubTab);
+    });
+    ['cooked', 'pantry', 'cookable'].forEach(tab => {
+      document.getElementById(`invPanel-${tab}`).style.display = state.invSubTab === tab ? 'block' : 'none';
+    });
 
+    // 1. Platos hechos
     const cookedEl = document.getElementById('cookedList');
     const cookedEntries = Object.entries(data.inventory.cooked || {});
-    document.getElementById('cntCooked').textContent = cookedEntries.length;
+    document.getElementById('cntInvCooked').textContent = cookedEntries.length;
 
     cookedEl.innerHTML = '';
     if (cookedEntries.length === 0) {
@@ -2506,9 +2419,10 @@
       });
     }
 
+    // 2. Ingredientes en casa
     const pantryEntries = Object.entries(data.inventory.pantry || {});
-    document.getElementById('cntPantry').textContent = pantryEntries.length;
     const pantryNamesNorm = pantryEntries.map(([, p]) => stemEs(norm(p.name)));
+    document.getElementById('cntInvPantry').textContent = pantryEntries.length;
 
     const quickEl = document.getElementById('pantryQuickChips');
     quickEl.innerHTML = '';
@@ -2524,23 +2438,20 @@
 
     const tagsEl = document.getElementById('pantryTags');
     tagsEl.innerHTML = '';
-    if (pantryEntries.length === 0) {
-      tagsEl.innerHTML = '<div class="empty-msg" style="width:100%; padding:8px 0;">Toca los ingredientes rápidos de arriba o añade los que tengas en la despensa.</div>';
-    } else {
-      pantryEntries.forEach(([id, p]) => {
-        const tag = document.createElement('span');
-        tag.className = 'pantry-tag';
-        tag.innerHTML = `${esc(p.name)} <button type="button" title="Quitar">✕</button>`;
-        tag.querySelector('button').onclick = () => {
-          delete data.inventory.pantry[id];
-          saveLocal();
-          cloudWrite(`inventory/pantry/${id}`, 'DELETE');
-          renderInventory();
-        };
-        tagsEl.appendChild(tag);
-      });
-    }
+    pantryEntries.forEach(([id, p]) => {
+      const tag = document.createElement('span');
+      tag.className = 'pantry-tag';
+      tag.innerHTML = `${esc(p.name)} <button type="button" title="Quitar">✕</button>`;
+      tag.querySelector('button').onclick = () => {
+        delete data.inventory.pantry[id];
+        saveLocal();
+        cloudWrite(`inventory/pantry/${id}`, 'DELETE');
+        renderInventory();
+      };
+      tagsEl.appendChild(tag);
+    });
 
+    // 3. Qué podemos cocinar
     const autoEl = document.getElementById('autoCookableList');
     autoEl.innerHTML = '';
     const recEntries = Object.entries(data.recipes || {});
@@ -2549,18 +2460,7 @@
     if (recEntries.length === 0) {
       autoEl.innerHTML = '<div class="empty-msg">Añade recetas en la pestaña Recetas para calcular cuáles puedes cocinar.</div>';
     } else if (pantryNamesNorm.length === 0) {
-      autoEl.innerHTML = `
-        <div class="empty-msg">
-          Marca los ingredientes que tienes en casa para ver qué recetas puedes cocinar.
-          <div style="margin-top:8px;">
-            <button type="button" class="btn btn-soft btn-sm" id="btnJumpPantry">Ir a 🥦 En casa</button>
-          </div>
-        </div>
-      `;
-      document.getElementById('btnJumpPantry').onclick = () => {
-        state.invTab = 'pantry';
-        updateInventoryTabUI();
-      };
+      autoEl.innerHTML = '<div class="empty-msg">Marca en "🥦 En casa" los ingredientes que tienes para ver qué recetas puedes cocinar.</div>';
     } else {
       scored = recEntries.map(([id, r]) => {
         const ings = (r.ingredients || []).filter(i => !/^(sal|agua|pimienta|aceite)/i.test(norm(getIngName(i))));
@@ -2577,7 +2477,7 @@
         .sort((a, b) => a.missing.length - b.missing.length || b.matched - a.matched);
 
       if (scored.length === 0) {
-        autoEl.innerHTML = '<div class="empty-msg">Ninguna receta coincide todavía con los ingredientes que tienes en casa.</div>';
+        autoEl.innerHTML = '<div class="empty-msg">Ninguna receta coincide todavía con los ingredientes marcados en "🥦 En casa".</div>';
       } else {
         scored.forEach(item => {
           const row = document.createElement('div');
@@ -2622,7 +2522,7 @@
 
     const cookEl = document.getElementById('cookableList');
     const cookEntries = Object.entries(data.inventory.cookable || {});
-    document.getElementById('cntCookable').textContent = scored.length + cookEntries.length;
+    document.getElementById('cntInvCookable').textContent = scored.length + cookEntries.length;
 
     cookEl.innerHTML = cookEntries.length ? '' : '<div class="empty-msg" style="padding:6px;">Sin platos apuntados manualmente.</div>';
     cookEntries.forEach(([id, item]) => {
