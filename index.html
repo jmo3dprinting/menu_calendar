@@ -496,13 +496,16 @@
       -webkit-overflow-scrolling: touch;
       overscroll-behavior-x: contain;
       padding-bottom: 10px;
-      align-items: start;
+      align-items: stretch;
       touch-action: pan-x pan-y;
     }
     .week-day-card {
       padding: 11px;
       margin-bottom: 0;
-      min-height: 100%;
+      min-height: var(--week-min-h, max(380px, calc(100vh - 290px)));
+      min-height: var(--week-min-h, max(380px, calc(100dvh - 290px)));
+      display: flex;
+      flex-direction: column;
     }
     .week-day-head {
       display: flex;
@@ -512,6 +515,7 @@
       padding-bottom: 8px;
       margin-bottom: 8px;
       border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
     }
     .week-day-head strong { font-size: 0.9rem; }
     .week-slot-box {
@@ -519,6 +523,9 @@
       border-radius: 11px;
       margin-bottom: 7px;
       border: 1px solid transparent;
+      display: flex;
+      flex-direction: column;
+      flex: 1 0 auto;
       transition: background 0.12s, transform 0.12s;
     }
     .week-slot-box:last-child { margin-bottom: 0; }
@@ -1191,20 +1198,20 @@
           <div class="cal-arrow-circle">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
           </div>
-          <span class="cal-arrow-label">Día ant.</span>
+          <span class="cal-arrow-label">Sem. ant.</span>
         </div>
         <div class="cal-swipe-arrow-box right" data-dir="next">
           <div class="cal-arrow-circle">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
           </div>
-          <span class="cal-arrow-label">Día sig.</span>
+          <span class="cal-arrow-label">Sem. sig.</span>
         </div>
       </div>
       <div class="cal-swipe-content">
         <div class="day-strip" id="dayStrip"></div>
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
           <h2 id="selectedDayTitle" style="margin:0; font-size:1.05rem;">Hoy</h2>
-          <span style="font-size:0.72rem; color:var(--muted); text-align:right;">Desliza ◀▶ cambiar día · ⋮⋮ mover</span>
+          <span style="font-size:0.72rem; color:var(--muted); text-align:right;">Desliza ◀▶ cambiar semana · ⋮⋮ mover</span>
         </div>
         <div id="calendarSlots"></div>
       </div>
@@ -2591,7 +2598,7 @@
       });
     }
 
-    attachSwipeStage(dayWrap, (dir) => shiftSelectedDay(dir), false);
+    attachSwipeStage(dayWrap, (dir) => shiftSelectedDay(dir * 7), false);
     attachSwipeStage(weekWrap, (dir, fromGrid) => shiftWeek(dir, fromGrid && dir < 0), true);
     attachSwipeStage(monthWrap, (dir) => shiftMonth(dir), false);
   }
@@ -2867,6 +2874,17 @@
     attachDragHandlers(targetEl);
   }
 
+  function adjustWeekGridMinHeight() {
+    const wg = document.getElementById('weekGrid');
+    if (!wg || state.activeTab !== 'calendar' || state.calMode !== 'week') return;
+    const topFromDoc = wg.getBoundingClientRect().top + window.scrollY;
+    const navEl = document.querySelector('.bottom-nav');
+    const navH = navEl ? navEl.offsetHeight : 66;
+    const avail = Math.max(380, Math.floor(window.innerHeight - topFromDoc - navH - 22));
+    wg.style.setProperty('--week-min-h', `${avail}px`);
+  }
+  window.addEventListener('resize', adjustWeekGridMinHeight);
+
   function renderCalendar() {
     const today = new Date();
     const todayKey = toDateKey(today);
@@ -2980,6 +2998,8 @@
       }
 
       attachDragHandlers(weekGrid, weekGrid);
+      adjustWeekGridMinHeight();
+      requestAnimationFrame(adjustWeekGridMinHeight);
 
     } else {
       const monthFirst = new Date(today.getFullYear(), today.getMonth() + state.monthOffset, 1);
