@@ -1,0 +1,3303 @@
+(() => {
+  // ---------------- LOGO SVG + ICONO ANDROID ----------------
+  const APP_LOGO_SVG = `
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+      <defs>
+        <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#f97316"/>
+          <stop offset="100%" stop-color="#c2410c"/>
+        </linearGradient>
+      </defs>
+      <rect width="120" height="120" rx="28" fill="url(#bgGrad)"/>
+      <path d="M44 33 C40 26, 48 22, 44 15" fill="none" stroke="#fed7aa" stroke-width="4.5" stroke-linecap="round"/>
+      <path d="M60 30 C56 23, 64 19, 60 12" fill="none" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round"/>
+      <path d="M76 33 C72 26, 80 22, 76 15" fill="none" stroke="#fed7aa" stroke-width="4.5" stroke-linecap="round"/>
+      <path d="M36 48 C36 37, 84 37, 84 48 Z" fill="#ffedd5"/>
+      <circle cx="60" cy="36" r="5" fill="#ffffff"/>
+      <rect x="26" y="51" width="68" height="7" rx="3.5" fill="#ffffff"/>
+      <path d="M31 58 H89 V78 C89 91, 79 98, 60 98 C41 98, 31 91, 31 78 Z" fill="#ffffff"/>
+      <path d="M23 61 H31 V71 H23 C20 71, 20 61, 23 61 Z" fill="#fed7aa"/>
+      <path d="M89 61 H97 C100 61, 100 71, 97 71 H89 Z" fill="#fed7aa"/>
+      <path d="M60 87 C60 87, 47 78, 47 70 C47 66, 51 63, 55 64 C57.5 64.5, 59 66.5, 60 68 C61 66.5, 62.5 64.5, 65 64 C69 63, 73 66, 73 70 C73 78, 60 87, 60 87 Z" fill="#ea580c"/>
+    </svg>
+  `.trim();
+
+  // El favicon, los iconos de Android y el manifest ahora son archivos reales
+  // (icons/ y manifest.webmanifest), enlazados desde index.html.
+  function setupAppLogo() {
+    document.getElementById('logoSlot').innerHTML = APP_LOGO_SVG;
+  }
+
+  // ---------------- CONSTANTES ----------------
+  const RECIPE_TAG_GROUPS = [
+    {
+      label: 'Tipo de plato',
+      tags: [
+        'Aperitivo / Para picar',
+        'Tapa / Pincho',
+        'Entrante',
+        'Plato principal',
+        'Guarnición / Acompañamiento',
+        'Ensalada',
+        'Sopa / Crema',
+        'Plato de cuchara / Guiso',
+        'Bocadillo / Sándwich / Tosta',
+        'Masa / Panadería',
+        'Salsa / Aderezo / Dip',
+        'Básico / Fondo de despensa',
+        'Postre / Dulce',
+        'Bebida / Cóctel'
+      ]
+    },
+    {
+      label: 'Ocasión, estilo e ingredientes',
+      tags: [
+        'Legumbres',
+        'Navidad / Festivo',
+        'Para invitados / Impresionar',
+        'De táper / Para llevar',
+        'Receta de despensa (con latas/secos sin ir a comprar)',
+        'Tradicional / De la abuela'
+      ]
+    },
+    {
+      label: 'Cocina del mundo',
+      tags: [
+        'Mediterránea / Española',
+        'Italiana',
+        'Asiática (China, Japonesa, Tailandesa...)',
+        'Mexicana / Tex-Mex',
+        'India / Especiada',
+        'Árabe / Oriente Medio',
+        'Americana',
+        'Fusión / Moderna'
+      ]
+    }
+  ];
+  const DEFAULT_RECIPE_TAGS = RECIPE_TAG_GROUPS.flatMap(g => g.tags);
+
+  const SLOTS = [
+    { key: 'desayuno', label: 'Desayuno', icon: '☀️' },
+    { key: 'comida',   label: 'Comida',   icon: '🍽️' },
+    { key: 'cena',     label: 'Cena',     icon: '🌙' },
+    { key: 'tareas',   label: 'Tareas y recordatorios', icon: '⏰' }
+  ];
+  const SHOP_AISLES = [
+    { name: '🥦 Fruta y Verdura', color: '#16a34a' },
+    { name: '🥖 Panadería',       color: '#d97706' },
+    { name: '🥩 Carne y Pescado', color: '#dc2626' },
+    { name: '🥛 Lácteos y Nevera',color: '#0284c7' },
+    { name: '🥫 Despensa',        color: '#ea580c' },
+    { name: '🧼 Hogar',           color: '#7c3aed' },
+    { name: '📦 Otros',           color: '#64748b' }
+  ];
+  const ING_UNITS = [
+    { value: 'ud', label: 'ud' },
+    { value: 'g', label: 'gramos (g)' },
+    { value: 'kg', label: 'kg' },
+    { value: 'ml', label: 'ml' },
+    { value: 'l', label: 'litros (l)' },
+    { value: 'cucharada', label: 'cucharada' },
+    { value: 'cucharadita', label: 'cucharadita' },
+    { value: 'taza', label: 'taza' },
+    { value: 'pizca', label: 'pizca' },
+    { value: 'diente', label: 'diente' },
+    { value: 'rebanada', label: 'rebanada' },
+    { value: 'lata', label: 'lata' },
+    { value: 'manojo', label: 'manojo' },
+    { value: 'al gusto', label: 'al gusto' },
+    { value: '', label: 'sin unidad' }
+  ];
+  const QUICK_PANTRY = ['Huevos', 'Patatas', 'Cebolla', 'Ajo', 'Arroz', 'Tomate', 'Leche', 'Pollo', 'Lentejas', 'Pasta', 'Zanahoria'];
+
+  // ---------------- ESTADO Y ALMACENAMIENTO ----------------
+  const LOCAL_KEY = 'nuestra_cocina_data_v1';
+  const CFG_KEY = 'nuestra_cocina_cfg_v1';
+  const CLIENT_ID_KEY = 'nuestra_cocina_client_id_v1';
+  const NOTIF_META_KEY = 'nuestra_cocina_notif_meta_v1';
+
+  const MY_CLIENT_ID = (() => {
+    let id = localStorage.getItem(CLIENT_ID_KEY);
+    if (!id) {
+      id = 'cli_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      try { localStorage.setItem(CLIENT_ID_KEY, id); } catch (e) {}
+    }
+    return id;
+  })();
+
+  let notifMeta = (() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(NOTIF_META_KEY) || '{}');
+      return {
+        readIds: saved.readIds || {},
+        alertedIds: saved.alertedIds || {},
+        dismissedIds: saved.dismissedIds || {}
+      };
+    } catch (e) {
+      return { readIds: {}, alertedIds: {}, dismissedIds: {} };
+    }
+  })();
+
+  function saveNotifMeta() {
+    try { localStorage.setItem(NOTIF_META_KEY, JSON.stringify(notifMeta)); } catch (e) {}
+  }
+
+  let cfg = { userName: 'Yo', dbUrl: '', houseCode: '' };
+  let data = {
+    calendar: {},
+    shopping: {},
+    recipes: {},
+    inventory: { cooked: {}, pantry: {}, cookable: {} },
+    notifications: {}
+  };
+
+  let state = {
+    activeTab: 'calendar',
+    calMode: 'day', // 'day' | 'week' | 'month'
+    invSubTab: 'cooked', // 'cooked' | 'pantry' | 'cookable'
+    weekOffset: 0,
+    monthOffset: 0,
+    selectedDate: toDateKey(new Date()),
+    recipeTags: [],
+    showAllRecipeTags: false,
+    recipeSearch: ''
+  };
+
+  const appBootTime = Date.now();
+  let sse = null;
+  let undoState = null;
+  let shopCatManualOverride = false;
+  let suppressNextClickUntil = 0;
+
+  // ---------------- UTILIDADES ----------------
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function esc(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function norm(s) {
+    return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  }
+  function stemEs(word) {
+    if (word.length > 4 && word.endsWith('es')) return word.slice(0, -2);
+    if (word.length > 3 && word.endsWith('s')) return word.slice(0, -1);
+    return word;
+  }
+
+  function getRecipeTags(r) {
+    if (!r) return [];
+    if (Array.isArray(r.tags) && r.tags.length > 0) {
+      return [...new Set(r.tags.map(t => String(t).trim()).filter(Boolean))];
+    }
+    if (r.category && r.category !== 'Todas') {
+      return [String(r.category).trim()];
+    }
+    return [];
+  }
+
+  function getTagUsageMap() {
+    const counts = new Map();
+    Object.values(data.recipes || {}).forEach(r => {
+      getRecipeTags(r).forEach(t => {
+        counts.set(t, (counts.get(t) || 0) + 1);
+      });
+    });
+    return counts;
+  }
+
+  function getCustomTags() {
+    const known = new Set(DEFAULT_RECIPE_TAGS);
+    const custom = new Set();
+    Object.values(data.recipes || {}).forEach(r => {
+      getRecipeTags(r).forEach(t => {
+        if (!known.has(t)) custom.add(t);
+      });
+    });
+    return Array.from(custom).sort((a, b) => a.localeCompare(b));
+  }
+
+  // Autocategorización inteligente por pasillos
+  const AISLE_RULES = [
+    {
+      cat: '🧼 Hogar',
+      re: /\b(pasta de dientes|dentifrico|cepillo|hilo dental|enjuague bucal|desodorante|champu|acondicionador|gel de ducha|gel de bano|esponja|jabon|colonia|cuchilla|afeitar|compresa|tampon|panal|toallita|papel higienico|papel de cocina|servilleta|rollo de cocina|papel aluminio|papel film|albal|bolsa.*basura|detergente|suavizante|lavavajillas|estropajo|bayeta|fregona|escoba|lejia|amoniaco|limpiacristales|quitagrasas|kh7|fairy|ambientador|insecticida|pila|pilas|bombilla|vela|fosforo|cerilla|agua oxigenada|tirita|limpiador|fregasuelos|wc|bano)\b/
+    },
+    {
+      cat: '🥖 Panadería',
+      re: /\b(pan|barra|baguette|molde|pan rallado|tostada|biscote|pico|rosquilla|croissant|cruasan|magdalena|sobao|ensaimada|napolitana|palmera|bollo|bolleria|empanada|masa.*pizza|hojaldre|tortilla.*trigo|fajita|panecillo|chapata|brioche)\b/
+    },
+    {
+      cat: '🥛 Lácteos y Nevera',
+      re: /\b(leche|bebida.*avena|bebida.*soja|bebida.*almendra|yogur|kefir|cuajada|flan|natilla|arroz con leche|queso|quesito|mozzarella|parmesano|cheddar|ricotta|mascarpone|requeson|philadelphia|mantequilla|margarina|nata|crema.*cocinar|huevo|huevos|clara.*huevo|jamon cocido|jamon york|pechuga.*pavo|fiambre|tofu|hummus|guacamole|gazpacho|salmorejo|pasta fresca|ravioli|tortellini|gnocchi)\b/
+    },
+    {
+      cat: '🥩 Carne y Pescado',
+      re: /\b(pollo|pechuga|muslo|contramuslo|alita|pavo|carne|ternera|solomillo|entrecot|filete|chuleta|lomo|cerdo|costilla|secreto|carrillera|picada|hamburguesa|albondiga|salchicha|chorizo|morcilla|bacon|beicon|panceta|jamon|lacon|fuet|salami|mortadela|pate|foie|conejo|cordero|salmon|merluza|bacalao|lubina|dorada|rape|lenguado|trucha|boqueron|emperador|pez espada|atun fresco|lomo.*atun|gamba|langostino|gambon|mejillon|almeja|berberecho|calamar|sepia|pulpo|chipiron|pescado|marisco|surimi|gula)\b/
+    },
+    {
+      cat: '🥦 Fruta y Verdura',
+      re: /\b(tomate(?!.*frito|.*triturado|.*lata|.*bote)|cebolla|cebolleta|puerro|ajo|patata|boniato|batata|zanahoria|pimiento|calabacin|berenjena|pepino|lechuga|escarola|canonigo|rucula|espinaca|acelga|brocoli|coliflor|repollo|col|lombarda|judia verde|guisante|haba|alcachofa|esparrago|champinon|seta|apio|rabano|remolacha|calabaza|nabo|limon|lima|naranja|mandarina|pomelo|platano|banana|manzana|pera|melocoton|nectarina|albaricoque|ciruela|cereza|fresa|frambuesa|arandano|mora|uva|melon|sandia|pina|kiwi|mango|papaya|aguacate|granada|higo|caqui|chirimoya|fruta|verdura|ensalada|perejil|cilantro|albahaca|hierbabuena|menta|jengibre)\b/
+    },
+    {
+      cat: '🥫 Despensa',
+      re: /\b(arroz|pasta|macarron|espagueti|tallarin|fideo|cuscus|quinoa|avena|harina|levadura|maicena|azucar|sal|pimienta|especia|oregano|comino|pimenton|curcuma|curry|canela|aceite|vinagre|lenteja|garbanzo|alubia|frijol|tomate frito|tomate triturado|atun|sardina|caballa|maiz|aceituna|pepinillo|alcaparra|conserva|lata|bote|caldo|sopa|cafe|descafeinado|te|infusion|manzanilla|tilo|cacao|colacao|nesquik|chocolate|galleta|cereal|muesli|granola|mermelada|miel|nocilla|nuez|nueces|almendra|avellana|cacahuete|pistacho|anacardo|pipa|pasa|ketchup|mayonesa|mostaza|salsa|soja|agua|refresco|zumo|cerveza|vino|sidra)\b/
+    }
+  ];
+
+  function detectShopCat(ingName) {
+    const s = norm(ingName);
+    if (!s || s.length < 2) return null;
+    const sSingular = s.split(/\s+/).map(stemEs).join(' ');
+    for (const rule of AISLE_RULES) {
+      if (rule.re.test(s) || rule.re.test(sSingular)) return rule.cat;
+    }
+    return null;
+  }
+
+  function guessShopCat(ingName) {
+    return detectShopCat(ingName) || '📦 Otros';
+  }
+
+  // Ingredientes estructurados
+  function parseIngString(str) {
+    const clean = String(str || '').trim();
+    if (!clean) return { qty: '', unit: 'ud', name: '' };
+    const unitAliases = {
+      g: 'g', gr: 'g', gramo: 'g', gramos: 'g',
+      kg: 'kg', kilo: 'kg', kilos: 'kg',
+      ml: 'ml', l: 'l', litro: 'l', litros: 'l',
+      ud: 'ud', uds: 'ud', unidad: 'ud', unidades: 'ud',
+      cda: 'cucharada', cdas: 'cucharada', cucharada: 'cucharada', cucharadas: 'cucharada',
+      cdta: 'cucharadita', cdtas: 'cucharadita', cucharadita: 'cucharadita', cucharaditas: 'cucharadita',
+      taza: 'taza', tazas: 'taza',
+      pizca: 'pizca', pizcas: 'pizca',
+      diente: 'diente', dientes: 'diente',
+      rebanada: 'rebanada', rebanadas: 'rebanada',
+      lata: 'lata', latas: 'lata',
+      manojo: 'manojo', manojos: 'manojo'
+    };
+    const m = clean.match(/^(\d+(?:[.,/]\d+)?)\s*([a-záéíóúñ]+)?\s+(.+)$/i);
+    if (m) {
+      const qty = m[1];
+      const rawUnit = (m[2] || '').toLowerCase();
+      if (rawUnit && unitAliases[rawUnit]) {
+        return { qty, unit: unitAliases[rawUnit], name: m[3].trim() };
+      }
+      const rest = rawUnit ? `${m[2]} ${m[3]}`.trim() : m[3].trim();
+      return { qty, unit: 'ud', name: rest };
+    }
+    return { qty: '', unit: '', name: clean };
+  }
+
+  function normalizeIng(ing) {
+    if (ing && typeof ing === 'object') {
+      return {
+        qty: String(ing.qty ?? '').trim(),
+        unit: String(ing.unit ?? '').trim(),
+        name: String(ing.name ?? '').trim()
+      };
+    }
+    return parseIngString(ing);
+  }
+
+  function formatIng(ing) {
+    const o = normalizeIng(ing);
+    if (!o.name) return '';
+    if (o.unit === 'al gusto') return `${o.name} (al gusto)`;
+    const amountPart = o.qty && o.unit
+      ? (['g', 'kg', 'ml', 'l'].includes(o.unit) ? `${o.qty}${o.unit}` : `${o.qty} ${o.unit}`)
+      : (o.qty || o.unit);
+    return amountPart ? `${amountPart} de ${o.name}` : o.name;
+  }
+
+  function getIngName(ing) { return normalizeIng(ing).name; }
+  function getIngQtyText(ing) {
+    const o = normalizeIng(ing);
+    if (o.unit === 'al gusto') return 'al gusto';
+    return [o.qty, o.unit].filter(Boolean).join(' ');
+  }
+
+  function toDateKey(d) {
+    const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+  function parseDateKey(key) {
+    const [y, m, d] = key.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+  function formatShortDateKey(key) {
+    if (!key) return '';
+    try {
+      return new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }).format(parseDateKey(key));
+    } catch (e) {
+      return key;
+    }
+  }
+  function getMonday(baseDate, weekOffset = 0) {
+    const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
+    const day = d.getDay();
+    const diff = (day === 0 ? -6 : 1 - day) + weekOffset * 7;
+    d.setDate(d.getDate() + diff);
+    return d;
+  }
+  function syncOffsetsToSelected() {
+    const sel = parseDateKey(state.selectedDate);
+    const today = new Date();
+    const selMon = getMonday(sel, 0);
+    const curMon = getMonday(today, 0);
+    state.weekOffset = Math.round((selMon - curMon) / (7 * 86400000));
+    state.monthOffset = (sel.getFullYear() - today.getFullYear()) * 12 + (sel.getMonth() - today.getMonth());
+  }
+  function toast(msg, duration = 2600) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('show'), duration);
+  }
+  function sanitizeDbUrl(url) {
+    let u = (url || '').trim();
+    const match = u.match(/databaseURL["']?\s*:\s*["']([^"']+)["']/i);
+    if (match) u = match[1];
+    return u.replace(/\/+$/, '');
+  }
+  function sanitizeHouse(code) {
+    return (code || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
+  }
+  function ensureStructure() {
+    data.calendar = data.calendar || {};
+    data.shopping = data.shopping || {};
+    data.recipes = data.recipes || {};
+    data.inventory = data.inventory || {};
+    data.inventory.cooked = data.inventory.cooked || {};
+    data.inventory.pantry = data.inventory.pantry || {};
+    data.inventory.cookable = data.inventory.cookable || {};
+    data.notifications = data.notifications || {};
+  }
+
+  // Captura de clics accidental tras deslizar
+  document.addEventListener('click', (e) => {
+    if (Date.now() < suppressNextClickUntil) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, true);
+
+  // ---------------- GESTIÓN DEL BOTÓN ATRÁS DE ANDROID (HISTORY API) ----------------
+  let historyCounter = 0;
+  let currentModalDepth = 0;
+  let currentModalRestore = null;
+  let modalRestoreStack = [];
+  let ignoreNextPopCount = 0;
+
+  function buildHistorySnapshot(modalDepth = currentModalDepth) {
+    return {
+      hid: ++historyCounter,
+      tab: state.activeTab,
+      calMode: state.calMode,
+      invSubTab: state.invSubTab,
+      showAllRecipeTags: state.showAllRecipeTags,
+      modalDepth
+    };
+  }
+
+  function initAppHistory() {
+    try {
+      history.replaceState({
+        hid: 0,
+        tab: state.activeTab,
+        calMode: state.calMode,
+        invSubTab: state.invSubTab,
+        showAllRecipeTags: state.showAllRecipeTags,
+        modalDepth: 0
+      }, '');
+    } catch (e) {}
+  }
+
+  function pushAppHistory(modalDepth = currentModalDepth) {
+    try {
+      history.pushState(buildHistorySnapshot(modalDepth), '');
+    } catch (e) {}
+  }
+
+  function applyTabUI() {
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === state.activeTab));
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + state.activeTab));
+  }
+
+  function navigateState(changes) {
+    let changed = false;
+    if (changes.activeTab !== undefined && changes.activeTab !== state.activeTab) {
+      state.activeTab = changes.activeTab;
+      changed = true;
+    }
+    if (changes.calMode !== undefined && changes.calMode !== state.calMode) {
+      state.calMode = changes.calMode;
+      changed = true;
+    }
+    if (changes.invSubTab !== undefined && changes.invSubTab !== state.invSubTab) {
+      state.invSubTab = changes.invSubTab;
+      changed = true;
+    }
+    if (changes.showAllRecipeTags !== undefined && changes.showAllRecipeTags !== state.showAllRecipeTags) {
+      state.showAllRecipeTags = changes.showAllRecipeTags;
+      changed = true;
+    }
+    if (changed) pushAppHistory(0);
+    applyTabUI();
+    renderAll();
+  }
+
+  window.addEventListener('popstate', (e) => {
+    if (ignoreNextPopCount > 0) {
+      ignoreNextPopCount--;
+      return;
+    }
+
+    const st = e.state;
+    const targetModalDepth = st?.modalDepth || 0;
+
+    if (currentModalDepth > targetModalDepth) {
+      if (targetModalDepth === 0 || modalRestoreStack.length === 0) {
+        closeModalUIOnly();
+      } else {
+        currentModalDepth = targetModalDepth;
+        const restoreFn = modalRestoreStack.pop();
+        if (typeof restoreFn === 'function') restoreFn();
+        else closeModalUIOnly();
+      }
+      return;
+    }
+
+    if (currentModalDepth > 0 && targetModalDepth === 0) {
+      closeModalUIOnly();
+    }
+
+    if (st) {
+      state.activeTab = st.tab || 'calendar';
+      state.calMode = st.calMode || 'day';
+      state.invSubTab = st.invSubTab || 'cooked';
+      state.showAllRecipeTags = Boolean(st.showAllRecipeTags);
+      applyTabUI();
+      renderAll();
+    }
+  });
+
+  // ---------------- NOTIFICACIONES ----------------
+  function isOtherUsersEntry(entry) {
+    if (!entry) return false;
+    if (entry.authorClientId) {
+      return entry.authorClientId !== MY_CLIENT_ID;
+    }
+    const myName = norm(cfg.userName || 'Yo');
+    const entryAuthor = norm(entry.author || '');
+    return Boolean(entryAuthor && entryAuthor !== 'casa' && entryAuthor !== myName);
+  }
+
+  function isEntryMine(entryOrAuthor, targetClientId) {
+    if (targetClientId) return targetClientId === MY_CLIENT_ID;
+    const myName = norm(cfg.userName || 'Yo');
+    return Boolean(entryOrAuthor && norm(entryOrAuthor) === myName);
+  }
+
+  function pruneOldNotifications() {
+    const entries = Object.entries(data.notifications || {})
+      .sort((a, b) => (b[1].createdAt || 0) - (a[1].createdAt || 0));
+    if (entries.length > 35) {
+      entries.slice(35).forEach(([id]) => {
+        delete data.notifications[id];
+        cloudWrite(`notifications/${id}`, 'DELETE');
+      });
+    }
+  }
+
+  function emitNotification(payload) {
+    const nid = uid();
+    const notif = {
+      ...payload,
+      actor: cfg.userName || 'Yo',
+      actorClientId: MY_CLIENT_ID,
+      createdAt: Date.now()
+    };
+    data.notifications[nid] = notif;
+    notifMeta.alertedIds[nid] = true;
+    notifMeta.readIds[nid] = true;
+    saveNotifMeta();
+    pruneOldNotifications();
+    saveLocal();
+    cloudWrite(`notifications/${nid}`, 'PUT', notif);
+    renderNotificationsBadge();
+  }
+
+  function formatNotifParts(n) {
+    const actor = n.actor || 'Otro usuario';
+    const slotLabel = SLOTS.find(s => s.key === n.slot)?.label || '';
+    const isMine = isEntryMine(n.targetAuthor, n.targetClientId);
+    const ownerText = isMine ? 'tu programación' : (n.targetAuthor ? `la programación de ${n.targetAuthor}` : 'una programación');
+    const taskOwnerText = isMine ? 'tu tarea' : (n.targetAuthor ? `la tarea de ${n.targetAuthor}` : 'una tarea');
+
+    switch (n.kind) {
+      case 'meal_deleted':
+        return {
+          icon: '🗑️',
+          text: `${actor} borró ${ownerText}: "${n.title}" (${formatShortDateKey(n.date)}${slotLabel ? ' · ' + slotLabel : ''})`
+        };
+      case 'meal_moved':
+        return {
+          icon: '📦',
+          text: `${actor} movió ${ownerText}: "${n.title}" (${formatShortDateKey(n.fromDate)} → ${formatShortDateKey(n.toDate)}${slotLabel ? ' · ' + slotLabel : ''})`
+        };
+      case 'task_deleted':
+        return {
+          icon: '🗑️',
+          text: `${actor} borró ${taskOwnerText}: "${n.title}" (${formatShortDateKey(n.date)})`
+        };
+      case 'task_created':
+        return {
+          icon: '⏰',
+          text: `${actor} añadió una tarea: "${n.title}" (${formatShortDateKey(n.date)})`
+        };
+      case 'task_moved':
+        return {
+          icon: '📦',
+          text: `${actor} movió la tarea "${n.title}" (${formatShortDateKey(n.fromDate)} → ${formatShortDateKey(n.toDate)})`
+        };
+      default:
+        return { icon: '🔔', text: `${actor} actualizó el calendario` };
+    }
+  }
+
+  function getIncomingNotifications() {
+    return Object.entries(data.notifications || {})
+      .filter(([id, n]) => n && n.actorClientId !== MY_CLIENT_ID && !notifMeta.dismissedIds[id])
+      .sort((a, b) => (b[1].createdAt || 0) - (a[1].createdAt || 0));
+  }
+
+  function renderNotificationsBadge() {
+    const incoming = getIncomingNotifications();
+    const unreadCount = incoming.filter(([id]) => !notifMeta.readIds[id]).length;
+    const badge = document.getElementById('notifBadge');
+    badge.textContent = unreadCount > 9 ? '9+' : String(unreadCount);
+    badge.style.display = unreadCount > 0 ? 'inline-block' : 'none';
+  }
+
+  function processIncomingNotifications(isLiveEvent = false) {
+    const incoming = getIncomingNotifications();
+    let newlyAlerted = [];
+    let metaChanged = false;
+
+    incoming.forEach(([id, n]) => {
+      if (!notifMeta.alertedIds[id]) {
+        notifMeta.alertedIds[id] = true;
+        metaChanged = true;
+        if (isLiveEvent || (n.createdAt && n.createdAt > appBootTime - 3000)) {
+          newlyAlerted.push([id, n]);
+        }
+      }
+    });
+
+    if (metaChanged) saveNotifMeta();
+    renderNotificationsBadge();
+
+    if (newlyAlerted.length > 0) {
+      const [latestId, latestNotif] = newlyAlerted[0];
+      const parts = formatNotifParts(latestNotif);
+      toast(`${parts.icon} ${parts.text}`, 3800);
+      if (navigator.vibrate) {
+        try { navigator.vibrate([90, 50, 90]); } catch (e) {}
+      }
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          new Notification('Nuestra Cocina', {
+            body: `${parts.icon} ${parts.text}`,
+            tag: latestId
+          });
+        } catch (e) {}
+      }
+    }
+  }
+
+  function openNotificationsModal(skipHistory = false) {
+    const incoming = getIncomingNotifications();
+    const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+
+    let permHtml = '';
+    if (perm === 'default') {
+      permHtml = `<button type="button" class="btn btn-soft btn-sm btn-block" id="btnEnableDeviceNotif" style="margin-bottom:12px;">🔔 Activar avisos del dispositivo</button>`;
+    } else if (perm === 'denied') {
+      permHtml = `<div style="font-size:0.76rem; color:var(--muted); margin-bottom:10px;">Avisos del navegador bloqueados en los ajustes de tu móvil.</div>`;
+    } else if (perm === 'granted') {
+      permHtml = `<div style="font-size:0.76rem; color:var(--green); font-weight:600; margin-bottom:10px;">✓ Avisos del dispositivo activados</div>`;
+    }
+
+    const listHtml = incoming.length === 0
+      ? '<div class="empty-msg">No hay notificaciones nuevas.<br><span style="font-size:0.76rem;">Se te avisará si otro usuario borra o mueve tu programación, o crea/mueve una tarea.</span></div>'
+      : incoming.map(([id, n]) => {
+          const parts = formatNotifParts(n);
+          const isUnread = !notifMeta.readIds[id];
+          const timeStr = n.createdAt
+            ? new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(n.createdAt))
+            : '';
+          return `
+            <div class="notif-item ${isUnread ? 'unread' : ''}">
+              <div class="notif-icon">${parts.icon}</div>
+              <div class="notif-body">
+                <div class="notif-text">${esc(parts.text)}</div>
+                <div class="notif-time">${esc(timeStr)}</div>
+              </div>
+              <button type="button" class="btn btn-ghost btn-xs" data-dismiss-notif="${esc(id)}" title="Ocultar">✕</button>
+            </div>
+          `;
+        }).join('');
+
+    openModal(`
+      <div class="modal-head">
+        <h2>🔔 Notificaciones</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      ${permHtml}
+      <div style="max-height:55vh; overflow-y:auto;">${listHtml}</div>
+      ${incoming.length ? `
+        <div class="row-gap" style="margin-top:12px;">
+          <button type="button" class="btn btn-ghost btn-sm" id="btnClearAllNotifs" style="flex:1;">Limpiar todas</button>
+        </div>
+      ` : ''}
+    `, {
+      skipHistory,
+      onRestore: () => openNotificationsModal(true)
+    });
+
+    let changed = false;
+    incoming.forEach(([id]) => {
+      if (!notifMeta.readIds[id]) {
+        notifMeta.readIds[id] = true;
+        changed = true;
+      }
+    });
+    if (changed) {
+      saveNotifMeta();
+      renderNotificationsBadge();
+    }
+
+    const enableBtn = document.getElementById('btnEnableDeviceNotif');
+    if (enableBtn && typeof Notification !== 'undefined') {
+      enableBtn.onclick = async () => {
+        try {
+          const res = await Notification.requestPermission();
+          if (res === 'granted') toast('🔔 Avisos activados');
+          else toast('Permiso de notificaciones no concedido');
+          openNotificationsModal(true);
+        } catch (e) {}
+      };
+    }
+
+    sheet.querySelectorAll('[data-dismiss-notif]').forEach(btn => {
+      btn.onclick = () => {
+        notifMeta.dismissedIds[btn.dataset.dismissNotif] = true;
+        saveNotifMeta();
+        renderNotificationsBadge();
+        openNotificationsModal(true);
+      };
+    });
+
+    const clearAllBtn = document.getElementById('btnClearAllNotifs');
+    if (clearAllBtn) {
+      clearAllBtn.onclick = () => {
+        incoming.forEach(([id]) => { notifMeta.dismissedIds[id] = true; });
+        saveNotifMeta();
+        renderNotificationsBadge();
+        openNotificationsModal(true);
+      };
+    }
+  }
+
+  document.getElementById('btnNotifications').onclick = () => openNotificationsModal();
+
+  // ---------------- PERSISTENCIA + FIREBASE ----------------
+  function saveLocal() { try { localStorage.setItem(LOCAL_KEY, JSON.stringify(data)); } catch (e) {} }
+  function saveCfg() { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); }
+  function isCloudEnabled() { return Boolean(cfg.dbUrl && cfg.houseCode); }
+  function setSyncUI(status, text) {
+    const dot = document.getElementById('syncDot');
+    const lbl = document.getElementById('syncText');
+    dot.className = 'dot' + (status === 'online' ? ' online' : status === 'error' ? ' error' : '');
+    lbl.textContent = text;
+  }
+  function cloudBaseUrl() { return `${cfg.dbUrl}/casas/${cfg.houseCode}`; }
+
+  async function cloudWrite(path, method, payload) {
+    if (!isCloudEnabled()) return;
+    try {
+      const res = await fetch(`${cloudBaseUrl()}/${path}.json`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: payload === undefined ? undefined : JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+    } catch (err) {
+      toast('⚠️ Error al sincronizar con la nube');
+      setSyncUI('error', 'Sin conexión');
+    }
+  }
+
+  function applySseUpdate(path, val, isPatch) {
+    const parts = path.split('/').filter(Boolean);
+    if (parts.length === 0) {
+      if (isPatch && val && typeof val === 'object') Object.assign(data, val);
+      else data = val || {};
+    } else {
+      let curr = data;
+      for (let i = 0; i < parts.length - 1; i++) {
+        if (!curr[parts[i]] || typeof curr[parts[i]] !== 'object') curr[parts[i]] = {};
+        curr = curr[parts[i]];
+      }
+      const last = parts[parts.length - 1];
+      if (val === null) delete curr[last];
+      else if (isPatch && typeof val === 'object' && !Array.isArray(val)) curr[last] = Object.assign({}, curr[last] || {}, val);
+      else curr[last] = val;
+    }
+    ensureStructure();
+    saveLocal();
+    processIncomingNotifications(true);
+    renderAll();
+  }
+
+  async function connectCloud(pushLocalIfEmpty = false) {
+    if (sse) { sse.close(); sse = null; }
+    if (!isCloudEnabled()) { setSyncUI('local', 'Modo local'); return; }
+    setSyncUI('connecting', 'Conectando...');
+    try {
+      const checkRes = await fetch(`${cloudBaseUrl()}.json`);
+      if (!checkRes.ok) throw new Error('No se pudo acceder a Firebase');
+      const existing = await checkRes.json();
+
+      if (existing === null && pushLocalIfEmpty) {
+        await cloudWrite('', 'PUT', data);
+      } else if (existing) {
+        data = existing;
+        ensureStructure();
+        saveLocal();
+        processIncomingNotifications(false);
+        renderAll();
+      }
+
+      sse = new EventSource(`${cloudBaseUrl()}.json`);
+      sse.addEventListener('put', (e) => {
+        const msg = JSON.parse(e.data);
+        applySseUpdate(msg.path, msg.data, false);
+        setSyncUI('online', `En vivo · ${cfg.houseCode}`);
+      });
+      sse.addEventListener('patch', (e) => {
+        const msg = JSON.parse(e.data);
+        applySseUpdate(msg.path, msg.data, true);
+        setSyncUI('online', `En vivo · ${cfg.houseCode}`);
+      });
+      sse.addEventListener('cancel', () => {
+        setSyncUI('error', 'Permiso denegado');
+        toast('Firebase rechazó el acceso. Revisa las reglas.');
+      });
+      sse.onerror = () => setSyncUI('error', 'Reconectando...');
+      setSyncUI('online', `En vivo · ${cfg.houseCode}`);
+    } catch (err) {
+      setSyncUI('error', 'Error Firebase');
+      toast('No se pudo conectar a Firebase. Revisa la URL.');
+    }
+  }
+
+  function initData() {
+    const params = new URLSearchParams(location.search);
+    const savedCfg = localStorage.getItem(CFG_KEY);
+    if (savedCfg) { try { cfg = Object.assign(cfg, JSON.parse(savedCfg)); } catch (e) {} }
+    if (params.get('db') && params.get('casa')) {
+      cfg.dbUrl = sanitizeDbUrl(params.get('db'));
+      cfg.houseCode = sanitizeHouse(params.get('casa'));
+      saveCfg();
+      history.replaceState({}, '', location.pathname);
+      toast(`🏠 Conectado a "${cfg.houseCode}"`);
+    }
+
+    const saved = localStorage.getItem(LOCAL_KEY);
+    if (saved) {
+      try { data = JSON.parse(saved); } catch (e) {}
+    } else {
+      const r1 = uid(), r2 = uid();
+      data.recipes[r1] = {
+        title: 'Lentejas de la abuela',
+        tags: ['Plato principal', 'Plato de cuchara / Guiso', 'Legumbres', 'Tradicional / De la abuela', 'Mediterránea / Española', 'De táper / Para llevar'],
+        time: '45 min',
+        image: '',
+        ingredients: [
+          { qty: '300', unit: 'g', name: 'lentejas pardinas' },
+          { qty: '1', unit: 'ud', name: 'zanahoria' },
+          { qty: '1', unit: 'ud', name: 'patata' },
+          { qty: '1', unit: 'ud', name: 'cebolla' },
+          { qty: '1', unit: 'cucharadita', name: 'pimentón' }
+        ],
+        steps: '1. Sofríe la cebolla y zanahoria.\n2. Añade pimentón, lentejas y patata.\n3. Cubre con agua y cuece 40 minutos.',
+        author: 'Casa'
+      };
+      data.recipes[r2] = {
+        title: 'Tostadas de aguacate y huevo',
+        tags: ['Bocadillo / Sándwich / Tosta', 'Mediterránea / Española'],
+        time: '10 min',
+        image: '',
+        ingredients: [
+          { qty: '2', unit: 'rebanada', name: 'pan' },
+          { qty: '1/2', unit: 'ud', name: 'aguacate' },
+          { qty: '2', unit: 'ud', name: 'huevos' },
+          { qty: '', unit: 'al gusto', name: 'sal y pimienta' }
+        ],
+        steps: '1. Tuesta el pan.\n2. Unta el aguacate machacado.\n3. Pon encima el huevo a la plancha.',
+        author: 'Casa'
+      };
+      const todayKey = toDateKey(new Date());
+      data.calendar[todayKey] = {
+        desayuno: { [uid()]: { title: 'Tostadas de aguacate y huevo', recipeId: r2, author: 'Casa' } },
+        comida: { [uid()]: { title: 'Lentejas de la abuela', recipeId: r1, author: 'Casa' } },
+        tareas: { [uid()]: { text: 'Poner garbanzos en remojo para mañana', time: '21:30', done: false, author: 'Casa' } }
+      };
+      data.shopping[uid()] = { text: 'Leche entera', qty: '6 bricks', cat: '🥛 Lácteos y Nevera', done: false, author: 'Casa' };
+      data.shopping[uid()] = { text: 'Tomates maduros', qty: '1 kg', cat: '🥦 Fruta y Verdura', done: false, author: 'Casa' };
+      data.inventory.cooked[uid()] = { title: 'Crema de calabacín', portions: 2, location: 'Nevera', date: todayKey, recipeId: '', author: 'Casa' };
+      data.inventory.pantry[uid()] = { name: 'Huevos', author: 'Casa' };
+      data.inventory.pantry[uid()] = { name: 'Patata', author: 'Casa' };
+      data.inventory.pantry[uid()] = { name: 'Lentejas', author: 'Casa' };
+      saveLocal();
+    }
+    ensureStructure();
+  }
+
+  // ---------------- NAVEGACIÓN ----------------
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      navigateState({ activeTab: btn.dataset.tab });
+    });
+  });
+
+  // ---------------- SWIPE EN CALENDARIO (DÍA / SEMANA / MES CON FLECHA REVELADA) ----------------
+  function shiftSelectedDay(delta) {
+    const d = parseDateKey(state.selectedDate);
+    d.setDate(d.getDate() + delta);
+    state.selectedDate = toDateKey(d);
+    syncOffsetsToSelected();
+    renderCalendar();
+  }
+
+  function shiftWeek(delta, scrollToEnd = false) {
+    state.weekOffset += delta;
+    state.selectedDate = toDateKey(getMonday(new Date(), state.weekOffset));
+    syncOffsetsToSelected();
+    renderCalendar();
+    const wg = document.getElementById('weekGrid');
+    if (wg) {
+      const target = scrollToEnd ? wg.scrollWidth : 0;
+      wg.scrollLeft = target;
+      requestAnimationFrame(() => { wg.scrollLeft = target; });
+    }
+  }
+
+  function shiftMonth(delta) {
+    state.monthOffset += delta;
+    const today = new Date();
+    const d = new Date(today.getFullYear(), today.getMonth() + state.monthOffset, 1);
+    state.selectedDate = toDateKey(d);
+    syncOffsetsToSelected();
+    renderCalendar();
+  }
+
+  function setupCalendarSwipe() {
+    const dayWrap = document.getElementById('dayViewWrap');
+    const weekWrap = document.getElementById('weekViewWrap');
+    const monthWrap = document.getElementById('monthViewWrap');
+    const weekGrid = document.getElementById('weekGrid');
+
+    function attachSwipeStage(stageEl, onJump, isWeekStage = false) {
+      const contentEl = stageEl.querySelector('.cal-swipe-content');
+      const leftArrow = stageEl.querySelector('.cal-swipe-arrow-box.left');
+      const rightArrow = stageEl.querySelector('.cal-swipe-arrow-box.right');
+
+      let startX = 0, startY = 0, dx = 0;
+      let axis = null;
+      let mode = null; // 'touch' | 'mouse'
+      let activeId = null;
+      let startedInWeekGrid = false;
+      let startScrollLeft = 0;
+      let maxScrollLeft = 0;
+      let stageRect = null;
+      let wasReady = false;
+
+      const hideArrows = () => {
+        stageEl.classList.remove('swiping');
+        leftArrow.classList.remove('visible', 'ready');
+        rightArrow.classList.remove('visible', 'ready');
+        leftArrow.style.opacity = '';
+        rightArrow.style.opacity = '';
+        leftArrow.style.transform = '';
+        rightArrow.style.transform = '';
+      };
+
+      const updateArrows = (curDx, threshold) => {
+        const offset = Math.sign(curDx) * Math.min(115, Math.abs(curDx) * 0.72);
+        contentEl.style.transform = `translateX(${offset}px)`;
+
+        const progress = Math.min(1, Math.abs(curDx) / threshold);
+        const ready = Math.abs(curDx) >= threshold;
+
+        if (ready && !wasReady && mode === 'touch' && navigator.vibrate) {
+          try { navigator.vibrate(12); } catch (e) {}
+        }
+        wasReady = ready;
+
+        const r = stageRect || stageEl.getBoundingClientRect();
+        if (curDx > 0) {
+          // Espacio en blanco a la izquierda -> mostrar flecha izquierda (anterior)
+          rightArrow.classList.remove('visible', 'ready');
+          leftArrow.classList.add('visible');
+          leftArrow.classList.toggle('ready', ready);
+          const arrowCenterOffset = Math.max(6, (Math.abs(offset) - 68) / 2);
+          leftArrow.style.left = `${r.left + arrowCenterOffset}px`;
+          leftArrow.style.right = 'auto';
+          leftArrow.style.opacity = String(Math.min(1, 0.25 + progress * 0.85));
+          leftArrow.style.transform = `translateY(-50%) scale(${0.76 + progress * 0.28})`;
+        } else {
+          // Espacio en blanco a la derecha -> mostrar flecha derecha (siguiente)
+          leftArrow.classList.remove('visible', 'ready');
+          rightArrow.classList.add('visible');
+          rightArrow.classList.toggle('ready', ready);
+          const arrowCenterOffset = Math.max(6, (Math.abs(offset) - 68) / 2);
+          rightArrow.style.left = 'auto';
+          rightArrow.style.right = `${window.innerWidth - r.right + arrowCenterOffset}px`;
+          rightArrow.style.opacity = String(Math.min(1, 0.25 + progress * 0.85));
+          rightArrow.style.transform = `translateY(-50%) scale(${0.76 + progress * 0.28})`;
+        }
+      };
+
+      const startGesture = (clientX, clientY, target, gestureMode, gestureId) => {
+        if (target.closest('.drag-handle, input, select, textarea, button')) return false;
+        startX = clientX;
+        startY = clientY;
+        dx = 0;
+        axis = null;
+        wasReady = false;
+        mode = gestureMode;
+        activeId = gestureId;
+        stageRect = stageEl.getBoundingClientRect();
+        startedInWeekGrid = isWeekStage && Boolean(target.closest('#weekGrid'));
+        if (startedInWeekGrid && weekGrid) {
+          startScrollLeft = weekGrid.scrollLeft;
+          maxScrollLeft = Math.max(0, weekGrid.scrollWidth - weekGrid.clientWidth);
+        } else {
+          startScrollLeft = 0;
+          maxScrollLeft = 0;
+        }
+        contentEl.style.transition = 'none';
+        return true;
+      };
+
+      const moveGesture = (clientX, clientY, ev) => {
+        const curDx = clientX - startX;
+        const curDy = clientY - startY;
+
+        if (axis === null) {
+          if (Math.abs(curDy) > 7 && Math.abs(curDy) >= Math.abs(curDx)) {
+            axis = 'y';
+            activeId = null;
+            return;
+          }
+          if (Math.abs(curDx) > 6 && Math.abs(curDx) > Math.abs(curDy) * 1.1) {
+            if (startedInWeekGrid && maxScrollLeft > 4) {
+              // En Semana: solo capturamos swipe si estamos en Lunes tirando a la derecha
+              // o en Domingo tirando a la izquierda. El resto lo dejamos al scroll nativo.
+              const atMondayPullPrev = startScrollLeft <= 24 && curDx > 0;
+              const atSundayPullNext = startScrollLeft >= maxScrollLeft - 24 && curDx < 0;
+              if (!atMondayPullPrev && !atSundayPullNext) {
+                axis = 'scroll';
+                activeId = null;
+                return;
+              }
+              if (atMondayPullPrev) weekGrid.scrollLeft = 0;
+              if (atSundayPullNext) weekGrid.scrollLeft = maxScrollLeft;
+            }
+            axis = 'x';
+            stageEl.classList.add('swiping');
+          } else {
+            return;
+          }
+        }
+
+        if (axis === 'x') {
+          if (ev && ev.cancelable) ev.preventDefault();
+          dx = curDx;
+          const threshold = Math.min(82, Math.max(54, stageEl.offsetWidth * 0.21));
+          updateArrows(dx, threshold);
+        }
+      };
+
+      const endGesture = () => {
+        activeId = null;
+        if (axis !== 'x') {
+          axis = null;
+          hideArrows();
+          return;
+        }
+        axis = null;
+
+        const threshold = Math.min(82, Math.max(54, stageEl.offsetWidth * 0.21));
+        if (Math.abs(dx) >= threshold) {
+          suppressNextClickUntil = Date.now() + 260;
+          const dir = dx > 0 ? -1 : 1; // dx > 0 (tirar dcha) = anterior, dx < 0 (tirar izq) = siguiente
+          hideArrows();
+          contentEl.style.transition = 'transform 0.13s ease, opacity 0.13s ease';
+          contentEl.style.transform = `translateX(${dx > 0 ? 70 : -70}px)`;
+          contentEl.style.opacity = '0.55';
+
+          setTimeout(() => {
+            onJump(dir, startedInWeekGrid);
+            contentEl.style.transition = 'none';
+            contentEl.style.transform = `translateX(${dx > 0 ? -36 : 36}px)`;
+            contentEl.style.opacity = '0.75';
+            requestAnimationFrame(() => {
+              contentEl.style.transition = 'transform 0.18s ease, opacity 0.18s ease';
+              contentEl.style.transform = 'translateX(0)';
+              contentEl.style.opacity = '1';
+              setTimeout(() => {
+                if (axis === null) {
+                  contentEl.style.transition = '';
+                  contentEl.style.transform = '';
+                  contentEl.style.opacity = '';
+                }
+              }, 190);
+            });
+          }, 115);
+        } else {
+          hideArrows();
+          contentEl.style.transition = 'transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)';
+          contentEl.style.transform = 'translateX(0)';
+          setTimeout(() => {
+            if (axis === null) {
+              contentEl.style.transition = '';
+              contentEl.style.transform = '';
+            }
+          }, 210);
+        }
+      };
+
+      // Eventos táctiles nativos (evitan cancelaciones de Chrome Android en week-grid)
+      stageEl.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        const t = e.touches[0];
+        startGesture(t.clientX, t.clientY, e.target, 'touch', t.identifier);
+      }, { passive: true });
+
+      stageEl.addEventListener('touchmove', (e) => {
+        if (mode !== 'touch' || activeId === null) return;
+        const t = Array.from(e.touches).find(x => x.identifier === activeId) || e.touches[0];
+        if (!t) return;
+        moveGesture(t.clientX, t.clientY, e);
+      }, { passive: false });
+
+      stageEl.addEventListener('touchend', () => {
+        if (mode !== 'touch') return;
+        endGesture();
+      });
+
+      stageEl.addEventListener('touchcancel', () => {
+        if (mode !== 'touch') return;
+        axis = null;
+        activeId = null;
+        hideArrows();
+        contentEl.style.transition = 'transform 0.18s ease';
+        contentEl.style.transform = 'translateX(0)';
+      });
+
+      // Soporte ratón (escritorio)
+      stageEl.addEventListener('pointerdown', (e) => {
+        if (e.pointerType !== 'mouse' || e.button !== 0) return;
+        startGesture(e.clientX, e.clientY, e.target, 'mouse', e.pointerId);
+      });
+      stageEl.addEventListener('pointermove', (e) => {
+        if (mode !== 'mouse' || activeId !== e.pointerId) return;
+        moveGesture(e.clientX, e.clientY, e);
+      });
+      stageEl.addEventListener('pointerup', (e) => {
+        if (mode !== 'mouse' || activeId !== e.pointerId) return;
+        endGesture();
+      });
+      stageEl.addEventListener('pointercancel', () => {
+        if (mode !== 'mouse') return;
+        axis = null;
+        activeId = null;
+        hideArrows();
+        contentEl.style.transform = '';
+      });
+    }
+
+    attachSwipeStage(dayWrap, (dir) => shiftSelectedDay(dir * 7), false);
+    attachSwipeStage(weekWrap, (dir, fromGrid) => shiftWeek(dir, fromGrid && dir < 0), true);
+    attachSwipeStage(monthWrap, (dir) => shiftMonth(dir), false);
+  }
+
+  // ---------------- DRAG & DROP ----------------
+  function attachDragHandlers(containerEl, scrollHostEl = null) {
+    containerEl.querySelectorAll('.drag-handle').forEach(handle => {
+      handle.addEventListener('pointerdown', (e) => {
+        const fromDate = handle.dataset.dragDate;
+        const fromSlot = handle.dataset.dragSlot;
+        const id = handle.dataset.dragId;
+        const entry = data.calendar[fromDate]?.[fromSlot]?.[id];
+        if (!entry) return;
+
+        const isMouse = e.pointerType === 'mouse';
+        if (isMouse) e.preventDefault();
+
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const isTask = fromSlot === 'tareas';
+        const rowEl = handle.closest('.entry-item');
+
+        let isDragging = false;
+        let holdTimer = null;
+        let ghost = null;
+        let lastTarget = null;
+        let lastClientX = startX;
+        let lastClientY = startY;
+
+        const beginDrag = () => {
+          if (isDragging) return;
+          isDragging = true;
+          handle.classList.add('holding');
+          if (rowEl) rowEl.classList.add('drag-armed');
+          if (!isMouse && navigator.vibrate) {
+            try { navigator.vibrate(20); } catch (err) {}
+          }
+
+          ghost = document.createElement('div');
+          ghost.className = 'drag-ghost';
+          ghost.textContent = entry.title || entry.text;
+          ghost.style.left = lastClientX + 'px';
+          ghost.style.top = lastClientY + 'px';
+          document.body.appendChild(ghost);
+        };
+
+        if (!isMouse) {
+          holdTimer = setTimeout(beginDrag, 260);
+        }
+
+        const updateHover = (cx, cy) => {
+          if (ghost) {
+            ghost.style.left = cx + 'px';
+            ghost.style.top = cy + 'px';
+          }
+
+          if (cy < 80) window.scrollBy(0, -10);
+          else if (cy > window.innerHeight - 80) window.scrollBy(0, 10);
+
+          if (scrollHostEl) {
+            const rect = scrollHostEl.getBoundingClientRect();
+            if (cx < rect.left + 26) scrollHostEl.scrollLeft -= 10;
+            else if (cx > rect.right - 26) scrollHostEl.scrollLeft += 10;
+          }
+
+          const elUnder = document.elementFromPoint(cx, cy);
+          const candidate = elUnder?.closest('[data-drop-date]');
+          let validTarget = null;
+          if (candidate) {
+            const tSlot = candidate.dataset.dropSlot || fromSlot;
+            if ((tSlot === 'tareas') === isTask) validTarget = candidate;
+          }
+
+          if (lastTarget && lastTarget !== validTarget) lastTarget.classList.remove('drop-hover');
+          if (validTarget) validTarget.classList.add('drop-hover');
+          lastTarget = validTarget;
+        };
+
+        const cleanup = () => {
+          if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+          handle.classList.remove('holding');
+          if (rowEl) rowEl.classList.remove('drag-armed');
+          if (ghost) { ghost.remove(); ghost = null; }
+          if (lastTarget) { lastTarget.classList.remove('drop-hover'); lastTarget = null; }
+          window.removeEventListener('pointermove', onPointerMove);
+          window.removeEventListener('pointerup', onPointerUp);
+          window.removeEventListener('pointercancel', cleanup);
+          window.removeEventListener('touchmove', onTouchMoveBlock);
+          window.removeEventListener('touchcancel', cleanup);
+        };
+
+        const onTouchMoveBlock = (tev) => {
+          if (isDragging && tev.cancelable) {
+            tev.preventDefault();
+          }
+        };
+
+        const onPointerMove = (ev) => {
+          lastClientX = ev.clientX;
+          lastClientY = ev.clientY;
+          const dist = Math.hypot(ev.clientX - startX, ev.clientY - startY);
+
+          if (!isDragging) {
+            if (isMouse) {
+              if (dist > 4) beginDrag();
+              else return;
+            } else {
+              if (dist > 8) cleanup();
+              return;
+            }
+          }
+
+          updateHover(ev.clientX, ev.clientY);
+        };
+
+        const onPointerUp = (ev) => {
+          const wasDragging = isDragging;
+          const cx = ev.clientX;
+          const cy = ev.clientY;
+          cleanup();
+          if (!wasDragging) return;
+
+          const elUnder = document.elementFromPoint(cx, cy);
+          const target = elUnder?.closest('[data-drop-date]');
+          if (!target) return;
+
+          const toDate = target.dataset.dropDate;
+          const toSlot = target.dataset.dropSlot || fromSlot;
+          if ((toSlot === 'tareas') !== isTask) return;
+          if (toDate === fromDate && toSlot === fromSlot) return;
+
+          data.calendar[toDate] = data.calendar[toDate] || {};
+          data.calendar[toDate][toSlot] = data.calendar[toDate][toSlot] || {};
+          data.calendar[toDate][toSlot][id] = entry;
+          delete data.calendar[fromDate][fromSlot][id];
+
+          saveLocal();
+          cloudWrite(`calendar/${fromDate}/${fromSlot}/${id}`, 'DELETE');
+          cloudWrite(`calendar/${toDate}/${toSlot}/${id}`, 'PUT', entry);
+
+          if (isTask) {
+            emitNotification({
+              kind: 'task_moved',
+              title: entry.text,
+              fromDate,
+              toDate,
+              slot: toSlot,
+              targetAuthor: entry.author || '',
+              targetClientId: entry.authorClientId || ''
+            });
+          } else if (isOtherUsersEntry(entry)) {
+            emitNotification({
+              kind: 'meal_moved',
+              title: entry.title,
+              fromDate,
+              toDate,
+              fromSlot,
+              slot: toSlot,
+              targetAuthor: entry.author || '',
+              targetClientId: entry.authorClientId || ''
+            });
+          }
+
+          const dObj = parseDateKey(toDate);
+          const dayLbl = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric' }).format(dObj);
+          const slotLbl = SLOTS.find(s => s.key === toSlot)?.label || '';
+          renderCalendar();
+          toast(`Movido a ${dayLbl} · ${slotLbl}`);
+        };
+
+        window.addEventListener('touchmove', onTouchMoveBlock, { passive: false });
+        window.addEventListener('touchcancel', cleanup);
+        window.addEventListener('pointermove', onPointerMove, { passive: true });
+        window.addEventListener('pointerup', onPointerUp);
+        window.addEventListener('pointercancel', cleanup);
+      });
+    });
+  }
+
+  // ---------------- RENDER CALENDARIO ----------------
+  function buildEntryRow(dateKey, slotKey, id, item, compact = false) {
+    const row = document.createElement('div');
+    row.className = 'entry-item' + (compact ? ' compact' : '');
+
+    if (slotKey === 'tareas') {
+      row.innerHTML = `
+        <span class="drag-handle" title="Mantén pulsado para mover" data-drag-date="${esc(dateKey)}" data-drag-slot="tareas" data-drag-id="${esc(id)}">⋮⋮</span>
+        <input type="checkbox" class="check-box" ${item.done ? 'checked' : ''} />
+        <div class="entry-main">
+          <div class="entry-title ${item.done ? 'done' : ''}">${esc(item.text)}</div>
+          <div class="entry-meta">${item.time ? '🕒 ' + esc(item.time) + ' · ' : ''}por ${esc(item.author || 'Casa')}</div>
+        </div>
+        <button class="btn btn-ghost btn-xs" title="Eliminar">✕</button>
+      `;
+      row.querySelector('input').onchange = (e) => {
+        item.done = e.target.checked;
+        saveLocal();
+        cloudWrite(`calendar/${dateKey}/tareas/${id}`, 'PATCH', { done: item.done });
+        renderCalendar();
+      };
+    } else {
+      const hasRecipe = item.recipeId && data.recipes[item.recipeId];
+      row.innerHTML = `
+        <span class="drag-handle" title="Mantén pulsado para mover" data-drag-date="${esc(dateKey)}" data-drag-slot="${esc(slotKey)}" data-drag-id="${esc(id)}">⋮⋮</span>
+        <div class="entry-main">
+          <div class="entry-title ${hasRecipe ? 'entry-link' : ''}">${hasRecipe ? '📖 ' : ''}${esc(item.title)}</div>
+          ${compact ? '' : `<div class="entry-meta">por ${esc(item.author || 'Casa')}</div>`}
+        </div>
+        <button class="btn btn-ghost btn-xs" title="Eliminar">✕</button>
+      `;
+      if (hasRecipe) row.querySelector('.entry-title').onclick = () => openRecipeDetail(item.recipeId);
+    }
+
+    row.querySelector('button').onclick = () => {
+      const deletedSnapshot = { ...item };
+      delete data.calendar[dateKey][slotKey][id];
+      saveLocal();
+      cloudWrite(`calendar/${dateKey}/${slotKey}/${id}`, 'DELETE');
+
+      if (isOtherUsersEntry(deletedSnapshot)) {
+        emitNotification({
+          kind: slotKey === 'tareas' ? 'task_deleted' : 'meal_deleted',
+          title: slotKey === 'tareas' ? deletedSnapshot.text : deletedSnapshot.title,
+          date: dateKey,
+          slot: slotKey,
+          targetAuthor: deletedSnapshot.author || '',
+          targetClientId: deletedSnapshot.authorClientId || ''
+        });
+      }
+
+      renderCalendar();
+    };
+    return row;
+  }
+
+  function renderSlotDotsHtml(dateKey) {
+    const dayData = data.calendar[dateKey] || {};
+    const dots = SLOTS
+      .filter(s => dayData[s.key] && Object.keys(dayData[s.key]).length > 0)
+      .map(s => `<span class="dot-${s.key}" title="${esc(s.label)}"></span>`);
+    return { html: dots.join(''), count: dots.length };
+  }
+
+  function renderDaySlotsInto(targetEl, dateKey) {
+    const dayObj = data.calendar[dateKey] || {};
+    targetEl.innerHTML = '';
+
+    SLOTS.forEach(slot => {
+      const entries = dayObj[slot.key] || {};
+      const keys = Object.keys(entries);
+      const card = document.createElement('div');
+      card.className = `card slot-card-${slot.key}`;
+      card.dataset.dropDate = dateKey;
+      card.dataset.dropSlot = slot.key;
+      card.innerHTML = `
+        <div class="slot-header">
+          <div class="slot-title">${slot.icon} ${slot.label}</div>
+          <button class="btn btn-sm btn-slot-add" data-add-slot="${slot.key}">+ Añadir</button>
+        </div>
+      `;
+      if (keys.length === 0) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'font-size:0.82rem; color:var(--muted); padding:2px 0;';
+        empty.textContent = slot.key === 'tareas' ? 'Sin tareas programadas' : 'Nada programado aún';
+        card.appendChild(empty);
+      } else {
+        keys.forEach(id => card.appendChild(buildEntryRow(dateKey, slot.key, id, entries[id], false)));
+      }
+      card.querySelector('[data-add-slot]').onclick = () => openAddCalendarModal(dateKey, slot.key);
+      targetEl.appendChild(card);
+    });
+
+    attachDragHandlers(targetEl);
+  }
+
+  function adjustWeekGridMinHeight() {
+    const wg = document.getElementById('weekGrid');
+    if (!wg || state.activeTab !== 'calendar' || state.calMode !== 'week') return;
+    const topFromDoc = wg.getBoundingClientRect().top + window.scrollY;
+    const navEl = document.querySelector('.bottom-nav');
+    const navH = navEl ? navEl.offsetHeight : 66;
+    const avail = Math.max(380, Math.floor(window.innerHeight - topFromDoc - navH - 22));
+    wg.style.setProperty('--week-min-h', `${avail}px`);
+  }
+  window.addEventListener('resize', adjustWeekGridMinHeight);
+
+  function renderCalendar() {
+    const today = new Date();
+    const todayKey = toDateKey(today);
+    const mon = getMonday(today, state.weekOffset);
+    const sun = new Date(mon);
+    sun.setDate(sun.getDate() + 6);
+
+    const container = document.getElementById('mainContainer');
+    container.classList.toggle('wide-week', state.activeTab === 'calendar' && state.calMode === 'week');
+
+    if (state.calMode === 'month') {
+      const monthDate = new Date(today.getFullYear(), today.getMonth() + state.monthOffset, 1);
+      const fmtMonth = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' });
+      document.getElementById('periodTitle').textContent = fmtMonth.format(monthDate);
+    } else {
+      const fmtShort = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' });
+      document.getElementById('periodTitle').textContent = `${fmtShort.format(mon)} – ${fmtShort.format(sun)}`;
+    }
+
+    document.getElementById('btnCalModeDay').classList.toggle('active', state.calMode === 'day');
+    document.getElementById('btnCalModeWeek').classList.toggle('active', state.calMode === 'week');
+    document.getElementById('btnCalModeMonth').classList.toggle('active', state.calMode === 'month');
+
+    document.getElementById('dayViewWrap').style.display = state.calMode === 'day' ? 'block' : 'none';
+    document.getElementById('weekViewWrap').style.display = state.calMode === 'week' ? 'block' : 'none';
+    document.getElementById('monthViewWrap').style.display = state.calMode === 'month' ? 'block' : 'none';
+
+    if (state.calMode === 'day') {
+      const dayNames = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+      const strip = document.getElementById('dayStrip');
+      strip.innerHTML = '';
+
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(mon);
+        d.setDate(mon.getDate() + i);
+        const key = toDateKey(d);
+        const dotsInfo = renderSlotDotsHtml(key);
+
+        const pill = document.createElement('div');
+        pill.className = 'day-pill' + (key === state.selectedDate ? ' active' : '') + (key === todayKey ? ' today' : '');
+        pill.dataset.dropDate = key;
+        pill.innerHTML = `
+          <span class="d-name">${dayNames[i]}</span>
+          <span class="d-num">${d.getDate()}</span>
+          <div class="day-dots ${dotsInfo.count ? 'has-dots' : ''}">${dotsInfo.html}</div>
+        `;
+        pill.onclick = () => {
+          state.selectedDate = key;
+          syncOffsetsToSelected();
+          renderCalendar();
+        };
+        strip.appendChild(pill);
+      }
+
+      const selDateObj = parseDateKey(state.selectedDate);
+      const fmtLong = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+      const titleStr = fmtLong.format(selDateObj);
+      document.getElementById('selectedDayTitle').textContent =
+        (state.selectedDate === todayKey ? 'Hoy · ' : '') + titleStr.charAt(0).toUpperCase() + titleStr.slice(1);
+
+      renderDaySlotsInto(document.getElementById('calendarSlots'), state.selectedDate);
+
+    } else if (state.calMode === 'week') {
+      const weekGrid = document.getElementById('weekGrid');
+      weekGrid.innerHTML = '';
+      const fmtDay = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
+
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(mon);
+        d.setDate(mon.getDate() + i);
+        const key = toDateKey(d);
+        const dayObj = data.calendar[key] || {};
+        const rawTitle = fmtDay.format(d);
+        const dayTitle = (key === todayKey ? 'Hoy · ' : '') + rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1);
+
+        const dayCard = document.createElement('div');
+        dayCard.className = 'card week-day-card';
+        if (key === todayKey) dayCard.style.borderColor = 'var(--primary)';
+
+        dayCard.innerHTML = `
+          <div class="week-day-head">
+            <strong>${esc(dayTitle)}</strong>
+            <button class="btn btn-ghost btn-xs" data-open-day="${key}">Día</button>
+          </div>
+        `;
+        dayCard.querySelector('[data-open-day]').onclick = () => {
+          state.selectedDate = key;
+          syncOffsetsToSelected();
+          navigateState({ calMode: 'day' });
+        };
+
+        SLOTS.forEach(slot => {
+          const box = document.createElement('div');
+          box.className = `week-slot-box week-slot-${slot.key}`;
+          box.dataset.dropDate = key;
+          box.dataset.dropSlot = slot.key;
+
+          box.innerHTML = `
+            <div class="week-slot-top">
+              <span>${slot.icon} ${slot.label}</span>
+              <button class="btn btn-xs btn-slot-add" data-w-add="${slot.key}">+</button>
+            </div>
+          `;
+          const entries = dayObj[slot.key] || {};
+          Object.keys(entries).forEach(id => box.appendChild(buildEntryRow(key, slot.key, id, entries[id], true)));
+          box.querySelector('[data-w-add]').onclick = () => openAddCalendarModal(key, slot.key);
+          dayCard.appendChild(box);
+        });
+
+        weekGrid.appendChild(dayCard);
+      }
+
+      attachDragHandlers(weekGrid, weekGrid);
+      adjustWeekGridMinHeight();
+      requestAnimationFrame(adjustWeekGridMinHeight);
+
+    } else {
+      const monthFirst = new Date(today.getFullYear(), today.getMonth() + state.monthOffset, 1);
+      const targetMonth = monthFirst.getMonth();
+      const gridStart = getMonday(monthFirst, 0);
+
+      const monthGrid = document.getElementById('monthGrid');
+      monthGrid.innerHTML = '';
+
+      const monthLast = new Date(monthFirst.getFullYear(), monthFirst.getMonth() + 1, 0);
+      const totalDaysNeeded = ((monthFirst.getDay() === 0 ? 6 : monthFirst.getDay() - 1) + monthLast.getDate());
+      const cellCount = totalDaysNeeded > 35 ? 42 : 35;
+
+      for (let i = 0; i < cellCount; i++) {
+        const d = new Date(gridStart);
+        d.setDate(gridStart.getDate() + i);
+        const key = toDateKey(d);
+        const isOther = d.getMonth() !== targetMonth;
+        const dotsInfo = renderSlotDotsHtml(key);
+
+        const cell = document.createElement('div');
+        cell.className = 'month-cell'
+          + (isOther ? ' other-month' : '')
+          + (key === state.selectedDate ? ' active' : '')
+          + (key === todayKey ? ' today' : '');
+        cell.innerHTML = `
+          <span class="month-day-num">${d.getDate()}</span>
+          <div class="month-dots ${dotsInfo.count ? 'has-dots' : ''}">${dotsInfo.html}</div>
+        `;
+        cell.onclick = () => {
+          state.selectedDate = key;
+          syncOffsetsToSelected();
+          renderCalendar();
+        };
+        monthGrid.appendChild(cell);
+      }
+
+      const summaryWrap = document.getElementById('monthDaySummary');
+      const selDateObj = parseDateKey(state.selectedDate);
+      const fmtLong = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+      const titleStr = fmtLong.format(selDateObj);
+      summaryWrap.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin:12px 0 10px;">
+          <h3 style="margin:0; font-size:1rem;">${(state.selectedDate === todayKey ? 'Hoy · ' : '') + esc(titleStr.charAt(0).toUpperCase() + titleStr.slice(1))}</h3>
+          <button class="btn btn-soft btn-xs" id="btnMonthGoDay">Abrir vista día</button>
+        </div>
+        <div id="monthSelectedSlots"></div>
+      `;
+      document.getElementById('btnMonthGoDay').onclick = () => {
+        navigateState({ calMode: 'day' });
+      };
+      renderDaySlotsInto(document.getElementById('monthSelectedSlots'), state.selectedDate);
+    }
+  }
+
+  document.getElementById('btnCalModeDay').onclick = () => navigateState({ calMode: 'day' });
+  document.getElementById('btnCalModeWeek').onclick = () => navigateState({ calMode: 'week' });
+  document.getElementById('btnCalModeMonth').onclick = () => {
+    syncOffsetsToSelected();
+    navigateState({ calMode: 'month' });
+  };
+
+  document.getElementById('btnPrevPeriod').onclick = () => {
+    if (state.calMode === 'month') shiftMonth(-1);
+    else shiftWeek(-1);
+  };
+  document.getElementById('btnNextPeriod').onclick = () => {
+    if (state.calMode === 'month') shiftMonth(1);
+    else shiftWeek(1);
+  };
+  document.getElementById('btnToday').onclick = () => {
+    state.weekOffset = 0;
+    state.monthOffset = 0;
+    state.selectedDate = toDateKey(new Date());
+    renderCalendar();
+  };
+
+  document.getElementById('btnShareWeek').onclick = async () => {
+    const mon = getMonday(new Date(), state.weekOffset);
+    const fmt = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'short' });
+    let lines = ['🍽️ *MENÚ DE LA SEMANA*', ''];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(mon);
+      d.setDate(mon.getDate() + i);
+      const key = toDateKey(d);
+      const dayObj = data.calendar[key] || {};
+      const dayStr = fmt.format(d);
+      lines.push(`*${dayStr.charAt(0).toUpperCase() + dayStr.slice(1)}*`);
+      let any = false;
+      ['desayuno', 'comida', 'cena'].forEach(sk => {
+        const entries = Object.values(dayObj[sk] || {});
+        if (entries.length) {
+          any = true;
+          const sl = SLOTS.find(s => s.key === sk);
+          lines.push(`  ${sl.icon} ${sl.label}: ${entries.map(e => e.title).join(', ')}`);
+        }
+      });
+      if (!any) lines.push('  _(Sin comidas programadas)_');
+      lines.push('');
+    }
+    const text = lines.join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('¡Menú semanal copiado para WhatsApp!');
+    } catch (e) {
+      prompt('Copia el menú semanal:', text);
+    }
+  };
+
+  // ---------------- UNDO POPUP ----------------
+  function hideUndoPopup() {
+    if (undoState?.timer) clearTimeout(undoState.timer);
+    undoState = null;
+    document.getElementById('undoBar').classList.remove('show');
+  }
+
+  function showUndoPopup(deletedEntries, label) {
+    if (undoState?.timer) clearTimeout(undoState.timer);
+    const bar = document.getElementById('undoBar');
+    const msgEl = document.getElementById('undoMsg');
+    const prog = document.getElementById('undoProgress');
+
+    msgEl.textContent = label;
+    prog.style.animation = 'none';
+    void prog.offsetWidth;
+    prog.style.animation = 'undoShrink 4s linear forwards';
+
+    bar.classList.add('show');
+    undoState = {
+      items: deletedEntries,
+      timer: setTimeout(hideUndoPopup, 4000)
+    };
+  }
+
+  document.getElementById('btnUndoDelete').onclick = () => {
+    if (!undoState || !undoState.items.length) return;
+    undoState.items.forEach(({ id, item }) => {
+      data.shopping[id] = item;
+      cloudWrite(`shopping/${id}`, 'PUT', item);
+    });
+    saveLocal();
+    hideUndoPopup();
+    renderShopping();
+    toast('↩️ Eliminación deshecha');
+  };
+
+  // ---------------- RENDER LISTA DE LA COMPRA ----------------
+  function renderShopping() {
+    const items = Object.entries(data.shopping || {});
+    const pending = items.filter(([, v]) => !v.done);
+    const done = items.filter(([, v]) => v.done);
+
+    const badge = document.getElementById('shopBadge');
+    badge.textContent = pending.length;
+    badge.style.display = pending.length > 0 ? 'inline-block' : 'none';
+    document.getElementById('pendingCount').textContent = `${pending.length} artículo${pending.length === 1 ? '' : 's'}`;
+
+    const pendingEl = document.getElementById('shopPendingList');
+    pendingEl.innerHTML = '';
+
+    if (pending.length === 0) {
+      pendingEl.innerHTML = '<div class="empty-msg">¡Lista vacía! No hace falta comprar nada.</div>';
+    } else {
+      const groupsMap = new Map();
+      SHOP_AISLES.forEach(a => groupsMap.set(a.name, []));
+
+      pending.forEach(([id, item]) => {
+        const catName = item.cat || '📦 Otros';
+        if (!groupsMap.has(catName)) groupsMap.set(catName, []);
+        groupsMap.get(catName).push([id, item]);
+      });
+
+      groupsMap.forEach((groupItems, aisleName) => {
+        if (groupItems.length === 0) return;
+        groupItems.sort((a, b) => (a[1].text || '').localeCompare(b[1].text || ''));
+
+        const aisleMeta = SHOP_AISLES.find(a => a.name === aisleName) || { name: aisleName, color: '#64748b' };
+        const groupEl = document.createElement('div');
+        groupEl.className = 'aisle-group';
+        groupEl.innerHTML = `
+          <div class="aisle-header" style="--aisle-color: ${aisleMeta.color};">
+            <span>${esc(aisleName)}</span>
+            <span class="aisle-count">${groupItems.length}</span>
+          </div>
+          <div class="aisle-items"></div>
+        `;
+        const itemsWrap = groupEl.querySelector('.aisle-items');
+        groupItems.forEach(([id, item]) => itemsWrap.appendChild(buildShopRow(id, item, false)));
+        pendingEl.appendChild(groupEl);
+      });
+    }
+
+    const doneCard = document.getElementById('shopDoneCard');
+    const doneEl = document.getElementById('shopDoneList');
+    doneCard.style.display = done.length ? 'block' : 'none';
+    doneEl.innerHTML = '';
+    done.forEach(([id, item]) => doneEl.appendChild(buildShopRow(id, item, true)));
+  }
+
+  function buildShopRow(id, item, showCatTag = false) {
+    const wrap = document.createElement('div');
+    wrap.className = 'shop-swipe-wrap';
+
+    const rightMarkLabel = item.done ? '↩️ Pendiente' : '✓ Comprado';
+    wrap.innerHTML = `
+      <div class="shop-swipe-bg">
+        <span class="shop-swipe-label-left">${rightMarkLabel}</span>
+        <span class="shop-swipe-label-right">🗑️ Eliminar</span>
+      </div>
+      <div class="shop-item">
+        <input type="checkbox" class="check-box" ${item.done ? 'checked' : ''} />
+        <div class="entry-main">
+          <div class="entry-title ${item.done ? 'done' : ''}">
+            ${esc(item.text)} ${item.qty ? `<span style="color:var(--primary-dark); font-weight:600;">(${esc(item.qty)})</span>` : ''}
+          </div>
+          <div class="entry-meta">
+            ${showCatTag ? `<span class="cat-tag">${esc(item.cat || '📦 Otros')}</span> · ` : ''}por ${esc(item.author || 'Casa')}
+          </div>
+        </div>
+      </div>
+    `;
+
+    const row = wrap.querySelector('.shop-item');
+    const bg = wrap.querySelector('.shop-swipe-bg');
+    const lblLeft = wrap.querySelector('.shop-swipe-label-left');
+    const lblRight = wrap.querySelector('.shop-swipe-label-right');
+    const checkbox = wrap.querySelector('input[type="checkbox"]');
+
+    checkbox.onchange = (e) => {
+      item.done = e.target.checked;
+      saveLocal();
+      cloudWrite(`shopping/${id}`, 'PATCH', { done: item.done });
+      renderShopping();
+    };
+
+    let startX = 0, startY = 0, dx = 0;
+    let axis = null;
+    let activePointerId = null;
+
+    row.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('input[type="checkbox"]')) return;
+      startX = e.clientX;
+      startY = e.clientY;
+      dx = 0;
+      axis = null;
+      activePointerId = e.pointerId;
+      row.style.transition = 'none';
+    });
+
+    row.addEventListener('pointermove', (e) => {
+      if (activePointerId !== e.pointerId) return;
+      const curDx = e.clientX - startX;
+      const curDy = e.clientY - startY;
+
+      if (axis === null) {
+        if (Math.abs(curDy) > 8 && Math.abs(curDy) > Math.abs(curDx)) {
+          axis = 'y';
+          activePointerId = null;
+          return;
+        }
+        if (Math.abs(curDx) > 8 && Math.abs(curDx) > Math.abs(curDy)) {
+          axis = 'x';
+          try { row.setPointerCapture(e.pointerId); } catch (err) {}
+        } else {
+          return;
+        }
+      }
+
+      if (axis === 'x') {
+        dx = curDx;
+        row.style.transform = `translateX(${dx}px)`;
+        const ratio = Math.min(1, Math.abs(dx) / 95);
+
+        if (dx > 0) {
+          bg.style.backgroundColor = `rgba(22, 163, 74, ${0.38 + ratio * 0.62})`;
+          lblLeft.style.opacity = Math.min(1, ratio * 1.2);
+          lblRight.style.opacity = 0;
+        } else if (dx < 0) {
+          bg.style.backgroundColor = `rgba(220, 38, 38, ${0.38 + ratio * 0.62})`;
+          lblRight.style.opacity = Math.min(1, ratio * 1.2);
+          lblLeft.style.opacity = 0;
+        } else {
+          bg.style.backgroundColor = 'transparent';
+          lblLeft.style.opacity = 0;
+          lblRight.style.opacity = 0;
+        }
+      }
+    });
+
+    const finishSwipe = (e) => {
+      if (activePointerId !== e.pointerId) return;
+      activePointerId = null;
+
+      if (axis !== 'x') {
+        axis = null;
+        return;
+      }
+      axis = null;
+
+      const threshold = Math.min(95, wrap.offsetWidth * 0.28);
+      row.style.transition = 'transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1)';
+
+      if (dx >= threshold) {
+        bg.style.backgroundColor = '#16a34a';
+        row.style.transform = 'translateX(105%)';
+        setTimeout(() => {
+          item.done = !item.done;
+          saveLocal();
+          cloudWrite(`shopping/${id}`, 'PATCH', { done: item.done });
+          renderShopping();
+          toast(item.done ? '✓ Marcado como comprado' : '↩️ Movido a pendiente');
+        }, 190);
+      } else if (dx <= -threshold) {
+        bg.style.backgroundColor = '#dc2626';
+        row.style.transform = 'translateX(-105%)';
+        wrap.style.height = wrap.offsetHeight + 'px';
+        requestAnimationFrame(() => {
+          wrap.style.height = '0px';
+          wrap.style.opacity = '0';
+          wrap.style.marginBottom = '0px';
+        });
+        setTimeout(() => {
+          const snapshot = { ...item };
+          delete data.shopping[id];
+          saveLocal();
+          cloudWrite(`shopping/${id}`, 'DELETE');
+          renderShopping();
+          showUndoPopup([{ id, item: snapshot }], `🗑️ "${snapshot.text}" eliminado`);
+        }, 210);
+      } else {
+        row.style.transform = 'translateX(0)';
+        setTimeout(() => {
+          bg.style.backgroundColor = 'transparent';
+          lblLeft.style.opacity = 0;
+          lblRight.style.opacity = 0;
+        }, 200);
+      }
+    };
+
+    row.addEventListener('pointerup', finishSwipe);
+    row.addEventListener('pointercancel', finishSwipe);
+
+    return wrap;
+  }
+
+  const shopInputEl = document.getElementById('shopInput');
+  const shopCatEl = document.getElementById('shopCat');
+  const autoCatBadgeEl = document.getElementById('autoCatBadge');
+
+  shopCatEl.addEventListener('change', () => {
+    shopCatManualOverride = true;
+    autoCatBadgeEl.classList.remove('visible');
+  });
+
+  shopInputEl.addEventListener('input', () => {
+    const val = shopInputEl.value.trim();
+    if (!val) {
+      shopCatManualOverride = false;
+      autoCatBadgeEl.classList.remove('visible');
+      return;
+    }
+    if (shopCatManualOverride) return;
+
+    const detected = detectShopCat(val);
+    if (detected) {
+      shopCatEl.value = detected;
+      autoCatBadgeEl.classList.add('visible');
+    } else {
+      shopCatEl.value = '📦 Otros';
+      autoCatBadgeEl.classList.remove('visible');
+    }
+  });
+
+  document.getElementById('shopForm').onsubmit = (e) => {
+    e.preventDefault();
+    const text = shopInputEl.value.trim();
+    if (!text) return;
+
+    const finalCat = shopCatManualOverride ? shopCatEl.value : guessShopCat(text);
+    const id = uid();
+    const item = {
+      text,
+      qty: document.getElementById('shopQty').value.trim(),
+      cat: finalCat,
+      done: false,
+      author: cfg.userName || 'Yo'
+    };
+    data.shopping[id] = item;
+    saveLocal();
+    cloudWrite(`shopping/${id}`, 'PUT', item);
+
+    shopInputEl.value = '';
+    document.getElementById('shopQty').value = '';
+    shopCatManualOverride = false;
+    autoCatBadgeEl.classList.remove('visible');
+    renderShopping();
+  };
+
+  document.getElementById('btnClearDone').onclick = () => {
+    const deletedBatch = [];
+    Object.entries(data.shopping).forEach(([id, item]) => {
+      if (item.done) {
+        deletedBatch.push({ id, item: { ...item } });
+        delete data.shopping[id];
+        cloudWrite(`shopping/${id}`, 'DELETE');
+      }
+    });
+    if (!deletedBatch.length) return;
+    saveLocal();
+    renderShopping();
+    showUndoPopup(deletedBatch, `🗑️ ${deletedBatch.length} comprados eliminados`);
+  };
+
+  // ---------------- RENDER INVENTARIO ----------------
+  document.querySelectorAll('[data-inv-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      navigateState({ invSubTab: btn.dataset.invTab });
+    });
+  });
+
+  function renderInventory() {
+    document.querySelectorAll('[data-inv-tab]').forEach(b => {
+      b.classList.toggle('active', b.dataset.invTab === state.invSubTab);
+    });
+    ['cooked', 'pantry', 'cookable'].forEach(tab => {
+      document.getElementById(`invPanel-${tab}`).style.display = state.invSubTab === tab ? 'block' : 'none';
+    });
+
+    const cookedEl = document.getElementById('cookedList');
+    const cookedEntries = Object.entries(data.inventory.cooked || {});
+    document.getElementById('cntInvCooked').textContent = cookedEntries.length;
+
+    cookedEl.innerHTML = '';
+    if (cookedEntries.length === 0) {
+      cookedEl.innerHTML = '<div class="empty-msg">No hay platos cocinados guardados en nevera o congelador.</div>';
+    } else {
+      cookedEntries.forEach(([id, c]) => {
+        const row = document.createElement('div');
+        row.className = 'entry-item';
+        const locClass = c.location === 'Congelador' ? 'inv-freezer' : 'inv-fridge';
+        const locIcon = c.location === 'Congelador' ? '🧊' : '❄️';
+        row.innerHTML = `
+          <div class="entry-main">
+            <div class="entry-title">${esc(c.title)}</div>
+            <div class="entry-meta">
+              <span class="inv-badge ${locClass}">${locIcon} ${esc(c.location || 'Nevera')}</span>
+              · <strong>${Number(c.portions || 1)} rac.</strong>
+              ${c.date ? ' · ' + esc(c.date) : ''}
+            </div>
+          </div>
+          <div class="row-gap" style="gap:4px;">
+            <button class="btn btn-ghost btn-xs" data-act="minus" title="Comer 1 ración">-1</button>
+            <button class="btn btn-ghost btn-xs" data-act="plus" title="Añadir 1 ración">+1</button>
+            <button class="btn btn-soft btn-xs" data-act="sched" title="Poner en calendario">📅</button>
+            <button class="btn btn-ghost btn-xs" data-act="del" title="Eliminar">✕</button>
+          </div>
+        `;
+        row.querySelector('[data-act="minus"]').onclick = () => {
+          c.portions = (Number(c.portions) || 1) - 1;
+          if (c.portions <= 0) {
+            delete data.inventory.cooked[id];
+            cloudWrite(`inventory/cooked/${id}`, 'DELETE');
+            toast(`"${c.title}" terminado`);
+          } else {
+            cloudWrite(`inventory/cooked/${id}`, 'PATCH', { portions: c.portions });
+          }
+          saveLocal();
+          renderInventory();
+        };
+        row.querySelector('[data-act="plus"]').onclick = () => {
+          c.portions = (Number(c.portions) || 1) + 1;
+          saveLocal();
+          cloudWrite(`inventory/cooked/${id}`, 'PATCH', { portions: c.portions });
+          renderInventory();
+        };
+        row.querySelector('[data-act="sched"]').onclick = () => openQuickScheduleModal(c.title, c.recipeId || '');
+        row.querySelector('[data-act="del"]').onclick = () => {
+          delete data.inventory.cooked[id];
+          saveLocal();
+          cloudWrite(`inventory/cooked/${id}`, 'DELETE');
+          renderInventory();
+        };
+        cookedEl.appendChild(row);
+      });
+    }
+
+    const pantryEntries = Object.entries(data.inventory.pantry || {});
+    const pantryNamesNorm = pantryEntries.map(([, p]) => stemEs(norm(p.name)));
+    document.getElementById('cntInvPantry').textContent = pantryEntries.length;
+
+    const quickEl = document.getElementById('pantryQuickChips');
+    quickEl.innerHTML = '';
+    QUICK_PANTRY.forEach(qName => {
+      const exists = pantryNamesNorm.includes(stemEs(norm(qName)));
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip' + (exists ? ' active' : '');
+      chip.textContent = (exists ? '✓ ' : '+ ') + qName;
+      chip.onclick = () => toggleQuickPantry(qName);
+      quickEl.appendChild(chip);
+    });
+
+    const tagsEl = document.getElementById('pantryTags');
+    tagsEl.innerHTML = '';
+    pantryEntries.forEach(([id, p]) => {
+      const tag = document.createElement('span');
+      tag.className = 'pantry-tag';
+      tag.innerHTML = `${esc(p.name)} <button type="button" title="Quitar">✕</button>`;
+      tag.querySelector('button').onclick = () => {
+        delete data.inventory.pantry[id];
+        saveLocal();
+        cloudWrite(`inventory/pantry/${id}`, 'DELETE');
+        renderInventory();
+      };
+      tagsEl.appendChild(tag);
+    });
+
+    const autoEl = document.getElementById('autoCookableList');
+    autoEl.innerHTML = '';
+    const recEntries = Object.entries(data.recipes || {});
+    let scored = [];
+
+    if (recEntries.length === 0) {
+      autoEl.innerHTML = '<div class="empty-msg">Añade recetas en la pestaña Recetas para calcular cuáles puedes cocinar.</div>';
+    } else if (pantryNamesNorm.length === 0) {
+      autoEl.innerHTML = '<div class="empty-msg">Marca en "🥦 En casa" los ingredientes que tienes para ver qué recetas puedes cocinar.</div>';
+    } else {
+      scored = recEntries.map(([id, r]) => {
+        const ings = (r.ingredients || []).filter(i => !/^(sal|agua|pimienta|aceite)/i.test(norm(getIngName(i))));
+        const missing = [];
+        let matched = 0;
+        ings.forEach(ing => {
+          const lNorm = norm(getIngName(ing));
+          const hit = pantryNamesNorm.some(p => p.length >= 2 && lNorm.includes(p));
+          if (hit) matched++;
+          else missing.push(ing);
+        });
+        return { id, r, total: ings.length, matched, missing };
+      }).filter(x => x.total > 0 && x.matched > 0)
+        .sort((a, b) => a.missing.length - b.missing.length || b.matched - a.matched);
+
+      if (scored.length === 0) {
+        autoEl.innerHTML = '<div class="empty-msg">Ninguna receta coincide todavía con los ingredientes marcados en "🥦 En casa".</div>';
+      } else {
+        scored.forEach(item => {
+          const row = document.createElement('div');
+          row.className = 'entry-item';
+          const isReady = item.missing.length === 0;
+          const missingLabels = item.missing.map(getIngName);
+          row.innerHTML = `
+            <div class="entry-main">
+              <div class="entry-title entry-link">${esc(item.r.title)}</div>
+              <div class="entry-meta">
+                <span class="inv-badge ${isReady ? 'inv-ready' : 'inv-almost'}">
+                  ${isReady ? '✅ Listo para cocinar' : `🟡 Falta ${item.missing.length}`}
+                </span>
+                ${!isReady ? ` · <span style="color:var(--muted)">${esc(missingLabels.slice(0, 2).join(', '))}${missingLabels.length > 2 ? '...' : ''}</span>` : ''}
+              </div>
+            </div>
+            <div class="row-gap" style="gap:4px;">
+              ${!isReady ? `<button class="btn btn-soft btn-xs" data-act="buy" title="Enviar lo que falta a la compra">+🛒</button>` : ''}
+              <button class="btn btn-green btn-xs" data-act="cooked" title="Marcar como cocinado">🍳</button>
+            </div>
+          `;
+          row.querySelector('.entry-title').onclick = () => openRecipeDetail(item.id);
+          const buyBtn = row.querySelector('[data-act="buy"]');
+          if (buyBtn) buyBtn.onclick = () => {
+            item.missing.forEach(ing => {
+              const name = getIngName(ing) || formatIng(ing);
+              const qty = getIngQtyText(ing);
+              const sid = uid();
+              const sItem = { text: name, qty, cat: guessShopCat(name), done: false, author: cfg.userName || 'Yo' };
+              data.shopping[sid] = sItem;
+              cloudWrite(`shopping/${sid}`, 'PUT', sItem);
+            });
+            saveLocal();
+            renderShopping();
+            toast(`Añadidos ${item.missing.length} ingredientes a la compra`);
+          };
+          row.querySelector('[data-act="cooked"]').onclick = () => openAddCookedModal(item.r.title, item.id);
+          autoEl.appendChild(row);
+        });
+      }
+    }
+
+    const cookEl = document.getElementById('cookableList');
+    const cookEntries = Object.entries(data.inventory.cookable || {});
+    document.getElementById('cntInvCookable').textContent = scored.length + cookEntries.length;
+
+    cookEl.innerHTML = cookEntries.length ? '' : '<div class="empty-msg" style="padding:6px;">Sin platos apuntados manualmente.</div>';
+    cookEntries.forEach(([id, item]) => {
+      const row = document.createElement('div');
+      row.className = 'entry-item';
+      row.innerHTML = `
+        <div class="entry-main">
+          <div class="entry-title">${esc(item.title)}</div>
+          <div class="entry-meta">por ${esc(item.author || 'Casa')}</div>
+        </div>
+        <div class="row-gap" style="gap:4px;">
+          <button class="btn btn-green btn-xs" data-act="done" title="¡Ya cocinado! Pasar a platos hechos">🍳 ¡Hecho!</button>
+          <button class="btn btn-soft btn-xs" data-act="sched" title="Programar">📅</button>
+          <button class="btn btn-ghost btn-xs" data-act="del">✕</button>
+        </div>
+      `;
+      row.querySelector('[data-act="done"]').onclick = () => {
+        delete data.inventory.cookable[id];
+        cloudWrite(`inventory/cookable/${id}`, 'DELETE');
+        saveLocal();
+        openAddCookedModal(item.title, '');
+      };
+      row.querySelector('[data-act="sched"]').onclick = () => openQuickScheduleModal(item.title, '');
+      row.querySelector('[data-act="del"]').onclick = () => {
+        delete data.inventory.cookable[id];
+        saveLocal();
+        cloudWrite(`inventory/cookable/${id}`, 'DELETE');
+        renderInventory();
+      };
+      cookEl.appendChild(row);
+    });
+  }
+
+  function toggleQuickPantry(name) {
+    const targetStem = stemEs(norm(name));
+    const existing = Object.entries(data.inventory.pantry).find(([, p]) => stemEs(norm(p.name)) === targetStem);
+    if (existing) {
+      delete data.inventory.pantry[existing[0]];
+      cloudWrite(`inventory/pantry/${existing[0]}`, 'DELETE');
+    } else {
+      const id = uid();
+      const item = { name, author: cfg.userName || 'Yo' };
+      data.inventory.pantry[id] = item;
+      cloudWrite(`inventory/pantry/${id}`, 'PUT', item);
+    }
+    saveLocal();
+    renderInventory();
+  }
+
+  document.getElementById('pantryForm').onsubmit = (e) => {
+    e.preventDefault();
+    const raw = document.getElementById('pantryInput').value.trim();
+    if (!raw) return;
+    raw.split(',').map(s => s.trim()).filter(Boolean).forEach(name => {
+      const st = stemEs(norm(name));
+      const exists = Object.values(data.inventory.pantry).some(p => stemEs(norm(p.name)) === st);
+      if (!exists) {
+        const id = uid();
+        const item = { name, author: cfg.userName || 'Yo' };
+        data.inventory.pantry[id] = item;
+        cloudWrite(`inventory/pantry/${id}`, 'PUT', item);
+      }
+    });
+    document.getElementById('pantryInput').value = '';
+    saveLocal();
+    renderInventory();
+  };
+
+  document.getElementById('cookableForm').onsubmit = (e) => {
+    e.preventDefault();
+    const title = document.getElementById('cookableInput').value.trim();
+    if (!title) return;
+    const id = uid();
+    const item = { title, author: cfg.userName || 'Yo' };
+    data.inventory.cookable[id] = item;
+    saveLocal();
+    cloudWrite(`inventory/cookable/${id}`, 'PUT', item);
+    document.getElementById('cookableInput').value = '';
+    renderInventory();
+  };
+
+  document.getElementById('btnNewCooked').onclick = () => openAddCookedModal();
+
+  // ---------------- RENDER RECETAS (MULTI-TAG) ----------------
+  function toggleRecipeFilterTag(tag) {
+    const idx = state.recipeTags.indexOf(tag);
+    if (idx >= 0) state.recipeTags.splice(idx, 1);
+    else state.recipeTags.push(tag);
+    renderRecipes();
+  }
+
+  function renderRecipes() {
+    const usageMap = getTagUsageMap();
+    const usedTags = Array.from(usageMap.keys()).sort((a, b) => (usageMap.get(b) - usageMap.get(a)) || a.localeCompare(b));
+    const quickTags = [...new Set([...state.recipeTags, ...usedTags])];
+
+    const summaryEl = document.getElementById('recipeFilterSummary');
+    const clearBtn = document.getElementById('btnClearRecipeTags');
+    const toggleAllBtn = document.getElementById('btnToggleAllRecipeTags');
+    const drawerEl = document.getElementById('recipeTagDrawer');
+    const chipsEl = document.getElementById('recipeTagChips');
+
+    summaryEl.textContent = state.recipeTags.length
+      ? `Filtrando por ${state.recipeTags.length} tag${state.recipeTags.length === 1 ? '' : 's'}`
+      : 'Filtrar por tags (puedes elegir varios)';
+    clearBtn.style.display = state.recipeTags.length ? 'inline-flex' : 'none';
+    toggleAllBtn.textContent = state.showAllRecipeTags ? '🏷️ Ocultar tags' : '🏷️ Todos los tags';
+
+    chipsEl.innerHTML = '';
+    if (quickTags.length === 0) {
+      const hint = document.createElement('span');
+      hint.style.cssText = 'font-size:0.78rem; color:var(--muted); padding:4px 0;';
+      hint.textContent = 'Aún no hay tags asignados en tus recetas.';
+      chipsEl.appendChild(hint);
+    } else {
+      quickTags.forEach(tag => {
+        const isActive = state.recipeTags.includes(tag);
+        const cnt = usageMap.get(tag) || 0;
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip' + (isActive ? ' active' : '');
+        chip.textContent = `${tag}${cnt ? ` (${cnt})` : ''}`;
+        chip.onclick = () => toggleRecipeFilterTag(tag);
+        chipsEl.appendChild(chip);
+      });
+    }
+
+    if (state.showAllRecipeTags) {
+      drawerEl.style.display = 'block';
+      drawerEl.innerHTML = '';
+      const custom = getCustomTags();
+      const groups = custom.length
+        ? [...RECIPE_TAG_GROUPS, { label: 'Personalizados', tags: custom }]
+        : RECIPE_TAG_GROUPS;
+
+      groups.forEach(grp => {
+        const gt = document.createElement('div');
+        gt.className = 'tag-group-title';
+        gt.textContent = grp.label;
+        drawerEl.appendChild(gt);
+
+        const cloud = document.createElement('div');
+        cloud.className = 'tag-picker-cloud';
+        grp.tags.forEach(tag => {
+          const isActive = state.recipeTags.includes(tag);
+          const cnt = usageMap.get(tag) || 0;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tag-pick-btn' + (isActive ? ' active' : '');
+          btn.textContent = (isActive ? '✓ ' : '') + tag + (cnt ? ` (${cnt})` : '');
+          btn.onclick = () => toggleRecipeFilterTag(tag);
+          cloud.appendChild(btn);
+        });
+        drawerEl.appendChild(cloud);
+      });
+    } else {
+      drawerEl.style.display = 'none';
+    }
+
+    const q = norm(state.recipeSearch);
+    const list = Object.entries(data.recipes || {}).filter(([, r]) => {
+      const rTags = getRecipeTags(r);
+      const matchTags = state.recipeTags.every(t => rTags.includes(t));
+      const ingText = norm((r.ingredients || []).map(formatIng).join(' '));
+      const tagText = norm(rTags.join(' '));
+      const matchQ = !q || norm(r.title).includes(q) || ingText.includes(q) || tagText.includes(q);
+      return matchTags && matchQ;
+    });
+
+    const grid = document.getElementById('recipesGrid');
+    grid.innerHTML = '';
+    if (list.length === 0) {
+      grid.innerHTML = `<div class="empty-msg" style="grid-column:1/-1;">
+        ${(state.recipeTags.length || q)
+          ? 'No hay recetas que coincidan con esa búsqueda o combinación de tags.'
+          : 'No hay recetas aquí todavía. ¡Pulsa "+ Nueva" para añadir tu primera receta!'}
+      </div>`;
+      return;
+    }
+
+    list.forEach(([id, r]) => {
+      const rTags = getRecipeTags(r);
+      const visibleTags = rTags.slice(0, 3);
+      const extraCount = rTags.length - visibleTags.length;
+
+      const card = document.createElement('div');
+      card.className = 'recipe-card';
+      card.innerHTML = `
+        ${r.image
+          ? `<img class="recipe-thumb" src="${esc(r.image)}" alt="${esc(r.title)}" loading="lazy" />`
+          : `<div class="recipe-thumb">🍲</div>`}
+        <div class="recipe-body">
+          <div>
+            <div class="recipe-name">${esc(r.title)}</div>
+            ${r.time ? `<div class="recipe-sub">⏱️ ${esc(r.time)}</div>` : ''}
+          </div>
+          <div class="recipe-tags-wrap">
+            ${visibleTags.map(t => `<span class="recipe-tag-badge">${esc(t)}</span>`).join('')}
+            ${extraCount > 0 ? `<span class="recipe-tag-badge neutral">+${extraCount}</span>` : ''}
+          </div>
+        </div>
+      `;
+      card.onclick = () => openRecipeDetail(id);
+      grid.appendChild(card);
+    });
+  }
+
+  document.getElementById('recipeSearch').oninput = (e) => {
+    state.recipeSearch = e.target.value;
+    renderRecipes();
+  };
+  document.getElementById('btnClearRecipeTags').onclick = () => {
+    state.recipeTags = [];
+    renderRecipes();
+  };
+  document.getElementById('btnToggleAllRecipeTags').onclick = () => {
+    navigateState({ showAllRecipeTags: !state.showAllRecipeTags });
+  };
+  document.getElementById('btnNewRecipe').onclick = () => openRecipeForm();
+
+  // ---------------- MODALES (INTEGRADOS CON ATRÁS) ----------------
+  const overlay = document.getElementById('modalOverlay');
+  const sheet = document.getElementById('modalSheet');
+
+  function closeModalUIOnly() {
+    overlay.classList.remove('open');
+    sheet.innerHTML = '';
+    currentModalDepth = 0;
+    currentModalRestore = null;
+    modalRestoreStack = [];
+  }
+
+  function openModal(html, opts = {}) {
+    const { skipHistory = false, onRestore = null } = opts;
+
+    if (!skipHistory) {
+      if (currentModalDepth === 0) {
+        modalRestoreStack = [];
+        currentModalDepth = 1;
+        currentModalRestore = onRestore;
+        pushAppHistory(1);
+      } else {
+        modalRestoreStack.push(currentModalRestore);
+        currentModalDepth++;
+        currentModalRestore = onRestore;
+        pushAppHistory(currentModalDepth);
+      }
+    } else {
+      currentModalRestore = onRestore;
+    }
+
+    sheet.innerHTML = html;
+    overlay.classList.add('open');
+    const closeBtn = sheet.querySelector('[data-close-modal]');
+    if (closeBtn) closeBtn.onclick = closeModal;
+  }
+
+  function closeModal() {
+    const steps = currentModalDepth;
+    closeModalUIOnly();
+    if (steps > 0) {
+      ignoreNextPopCount++;
+      try { history.go(-steps); } catch (e) { ignoreNextPopCount = 0; }
+    }
+  }
+
+  overlay.onclick = (e) => { if (e.target === overlay) closeModal(); };
+
+  function openAddCalendarModal(dateKey, slotKey, skipHistory = false) {
+    const slotInfo = SLOTS.find(s => s.key === slotKey);
+    const isTask = slotKey === 'tareas';
+
+    if (isTask) {
+      openModal(`
+        <div class="modal-head">
+          <h2>${slotInfo.icon} Añadir a ${slotInfo.label}</h2>
+          <button class="close-x" data-close-modal>✕</button>
+        </div>
+        <form id="calAddForm">
+          <label>Tarea o recordatorio</label>
+          <input type="text" id="calTaskText" placeholder="Ej. Poner garbanzos en agua" required />
+          <label>Hora aproximada (opcional)</label>
+          <input type="time" id="calTaskTime" />
+          <div style="margin-top:16px;">
+            <button type="submit" class="btn btn-primary btn-block">Guardar en el calendario</button>
+          </div>
+        </form>
+      `, {
+        skipHistory,
+        onRestore: () => openAddCalendarModal(dateKey, slotKey, true)
+      });
+
+      document.getElementById('calAddForm').onsubmit = (e) => {
+        e.preventDefault();
+        const text = document.getElementById('calTaskText').value.trim();
+        if (!text) return;
+        const id = uid();
+        data.calendar[dateKey] = data.calendar[dateKey] || {};
+        data.calendar[dateKey][slotKey] = data.calendar[dateKey][slotKey] || {};
+        const entry = {
+          text,
+          time: document.getElementById('calTaskTime').value,
+          done: false,
+          author: cfg.userName || 'Yo',
+          authorClientId: MY_CLIENT_ID
+        };
+        data.calendar[dateKey][slotKey][id] = entry;
+        saveLocal();
+        cloudWrite(`calendar/${dateKey}/${slotKey}/${id}`, 'PUT', entry);
+
+        emitNotification({
+          kind: 'task_created',
+          title: text,
+          date: dateKey,
+          slot: 'tareas',
+          targetAuthor: '',
+          targetClientId: ''
+        });
+
+        closeModal();
+        renderCalendar();
+        toast('Añadido al calendario');
+      };
+      return;
+    }
+
+    const allRecipes = Object.entries(data.recipes || {})
+      .sort((a, b) => a[1].title.localeCompare(b[1].title));
+    const usageMap = getTagUsageMap();
+    const usedTags = Array.from(usageMap.keys()).sort((a, b) => (usageMap.get(b) - usageMap.get(a)) || a.localeCompare(b));
+
+    let searchQuery = '';
+    let activeTags = [];
+    let selectedRecipeId = '';
+    let showAllPickerTags = false;
+
+    openModal(`
+      <div class="modal-head">
+        <h2>${slotInfo.icon} Añadir a ${slotInfo.label}</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <form id="calAddForm">
+        <label style="margin-top:0;">Elegir receta guardada (busca por nombre, ingrediente o tags)</label>
+        <div class="cal-rec-box">
+          <input type="search" id="calRecSearch" placeholder="🔍 Buscar receta o tag..." autocomplete="off" />
+          <div class="row-gap" style="justify-content:space-between; margin-top:8px; margin-bottom:4px;">
+            <span id="calTagStatus" style="font-size:0.74rem; color:var(--muted); font-weight:600;">Filtrar por tags</span>
+            <div class="row-gap" style="gap:5px;">
+              <button type="button" class="btn btn-ghost btn-xs" id="btnCalClearTags" style="display:none;">✕ Limpiar</button>
+              <button type="button" class="btn btn-soft btn-xs" id="btnCalAllTags">🏷️ Todos</button>
+            </div>
+          </div>
+          <div class="chips" id="calRecTagChips" style="margin-bottom:2px;"></div>
+          <div class="tag-drawer" id="calRecTagDrawer" style="display:none; margin-top:6px; margin-bottom:4px;"></div>
+          <div class="cal-rec-list" id="calRecResults"></div>
+        </div>
+
+        <label>Plato a agendar (puedes editarlo o escribir comida libre)</label>
+        <input type="text" id="calMealTitle" placeholder="Ej. Tortilla francesa con ensalada" />
+        <div id="calLinkedWrap" style="display:none;"></div>
+
+        <div style="margin-top:16px;">
+          <button type="submit" class="btn btn-primary btn-block">Guardar en el calendario</button>
+        </div>
+      </form>
+    `, {
+      skipHistory,
+      onRestore: () => openAddCalendarModal(dateKey, slotKey, true)
+    });
+
+    const searchInp = document.getElementById('calRecSearch');
+    const chipsEl = document.getElementById('calRecTagChips');
+    const drawerEl = document.getElementById('calRecTagDrawer');
+    const resultsEl = document.getElementById('calRecResults');
+    const mealTitleInp = document.getElementById('calMealTitle');
+    const linkedWrap = document.getElementById('calLinkedWrap');
+    const clearTagsBtn = document.getElementById('btnCalClearTags');
+    const allTagsBtn = document.getElementById('btnCalAllTags');
+    const tagStatusEl = document.getElementById('calTagStatus');
+
+    function togglePickerTag(tag) {
+      const idx = activeTags.indexOf(tag);
+      if (idx >= 0) activeTags.splice(idx, 1);
+      else activeTags.push(tag);
+      renderPicker();
+    }
+
+    function renderLinkedBadge() {
+      if (selectedRecipeId && data.recipes[selectedRecipeId]) {
+        linkedWrap.style.display = 'block';
+        linkedWrap.innerHTML = `
+          <span class="cal-linked-pill">
+            <span>📖 Vinculada a: ${esc(data.recipes[selectedRecipeId].title)}</span>
+            <button type="button" id="btnUnlinkRec" title="Desvincular receta">✕</button>
+          </span>
+        `;
+        document.getElementById('btnUnlinkRec').onclick = () => {
+          selectedRecipeId = '';
+          renderLinkedBadge();
+          renderRecipeList();
+        };
+      } else {
+        linkedWrap.style.display = 'none';
+        linkedWrap.innerHTML = '';
+      }
+    }
+
+    function renderRecipeList() {
+      const q = norm(searchQuery);
+      const filtered = allRecipes.filter(([, r]) => {
+        const rTags = getRecipeTags(r);
+        const matchTags = activeTags.every(t => rTags.includes(t));
+        const ingText = norm((r.ingredients || []).map(formatIng).join(' '));
+        const tagText = norm(rTags.join(' '));
+        const matchQ = !q || norm(r.title).includes(q) || ingText.includes(q) || tagText.includes(q);
+        return matchTags && matchQ;
+      });
+
+      resultsEl.innerHTML = '';
+      if (allRecipes.length === 0) {
+        resultsEl.innerHTML = '<div class="empty-msg" style="padding:8px;">No tienes recetas guardadas aún. Escribe el plato abajo.</div>';
+        return;
+      }
+      if (filtered.length === 0) {
+        resultsEl.innerHTML = '<div class="empty-msg" style="padding:8px;">Ninguna receta coincide con la búsqueda o tags elegidos.</div>';
+        return;
+      }
+
+      filtered.forEach(([id, r]) => {
+        const itemEl = document.createElement('div');
+        itemEl.className = 'cal-rec-item' + (id === selectedRecipeId ? ' selected' : '');
+        itemEl.innerHTML = `
+          <div class="cal-rec-title">
+            <span>${id === selectedRecipeId ? '✅ ' : '📖 '}${esc(r.title)}</span>
+            ${r.time ? `<span style="font-size:0.73rem; color:var(--muted); font-weight:600; white-space:nowrap;">⏱️ ${esc(r.time)}</span>` : ''}
+          </div>
+        `;
+        itemEl.onclick = () => {
+          selectedRecipeId = id;
+          mealTitleInp.value = r.title;
+          renderLinkedBadge();
+          renderRecipeList();
+        };
+        resultsEl.appendChild(itemEl);
+      });
+    }
+
+    function renderPicker() {
+      tagStatusEl.textContent = activeTags.length
+        ? `${activeTags.length} tag${activeTags.length === 1 ? '' : 's'} activo${activeTags.length === 1 ? '' : 's'}`
+        : 'Filtrar por tags';
+      clearTagsBtn.style.display = activeTags.length ? 'inline-flex' : 'none';
+      allTagsBtn.textContent = showAllPickerTags ? '🏷️ Ocultar' : '🏷️ Todos';
+
+      const quickList = [...new Set([...activeTags, ...usedTags])];
+      chipsEl.innerHTML = '';
+      if (quickList.length === 0) {
+        chipsEl.innerHTML = '<span style="font-size:0.75rem; color:var(--muted);">Sin tags creados todavía</span>';
+      } else {
+        quickList.forEach(tag => {
+          const isActive = activeTags.includes(tag);
+          const cnt = usageMap.get(tag) || 0;
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'chip' + (isActive ? ' active' : '');
+          chip.textContent = `${tag}${cnt ? ` (${cnt})` : ''}`;
+          chip.onclick = () => togglePickerTag(tag);
+          chipsEl.appendChild(chip);
+        });
+      }
+
+      if (showAllPickerTags) {
+        drawerEl.style.display = 'block';
+        drawerEl.innerHTML = '';
+        const custom = getCustomTags();
+        const groups = custom.length
+          ? [...RECIPE_TAG_GROUPS, { label: 'Personalizados', tags: custom }]
+          : RECIPE_TAG_GROUPS;
+
+        groups.forEach(grp => {
+          const gt = document.createElement('div');
+          gt.className = 'tag-group-title';
+          gt.textContent = grp.label;
+          drawerEl.appendChild(gt);
+
+          const cloud = document.createElement('div');
+          cloud.className = 'tag-picker-cloud';
+          grp.tags.forEach(tag => {
+            const isActive = activeTags.includes(tag);
+            const cnt = usageMap.get(tag) || 0;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'tag-pick-btn' + (isActive ? ' active' : '');
+            btn.textContent = (isActive ? '✓ ' : '') + tag + (cnt ? ` (${cnt})` : '');
+            btn.onclick = () => togglePickerTag(tag);
+            cloud.appendChild(btn);
+          });
+          drawerEl.appendChild(cloud);
+        });
+      } else {
+        drawerEl.style.display = 'none';
+      }
+
+      renderRecipeList();
+    }
+
+    searchInp.oninput = (e) => {
+      searchQuery = e.target.value;
+      renderRecipeList();
+    };
+    clearTagsBtn.onclick = () => {
+      activeTags = [];
+      renderPicker();
+    };
+    allTagsBtn.onclick = () => {
+      showAllPickerTags = !showAllPickerTags;
+      renderPicker();
+    };
+
+    renderPicker();
+    renderLinkedBadge();
+
+    document.getElementById('calAddForm').onsubmit = (e) => {
+      e.preventDefault();
+      const title = mealTitleInp.value.trim() || (selectedRecipeId && data.recipes[selectedRecipeId]?.title);
+      if (!title) {
+        toast('Escribe un plato o selecciona una receta');
+        return;
+      }
+
+      const id = uid();
+      data.calendar[dateKey] = data.calendar[dateKey] || {};
+      data.calendar[dateKey][slotKey] = data.calendar[dateKey][slotKey] || {};
+      const entry = {
+        title,
+        recipeId: selectedRecipeId || '',
+        author: cfg.userName || 'Yo',
+        authorClientId: MY_CLIENT_ID
+      };
+
+      data.calendar[dateKey][slotKey][id] = entry;
+      saveLocal();
+      cloudWrite(`calendar/${dateKey}/${slotKey}/${id}`, 'PUT', entry);
+      closeModal();
+      renderCalendar();
+      toast('Añadido al calendario');
+    };
+  }
+
+  function openAddCookedModal(defaultTitle = '', recipeId = '', skipHistory = false) {
+    const recipeOptions = Object.entries(data.recipes || {})
+      .sort((a, b) => a[1].title.localeCompare(b[1].title))
+      .map(([id, r]) => `<option value="${esc(id)}" ${id === recipeId ? 'selected' : ''}>${esc(r.title)}</option>`)
+      .join('');
+
+    openModal(`
+      <div class="modal-head">
+        <h2>🍱 Añadir plato hecho</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <form id="cookedForm">
+        ${!defaultTitle ? `
+          <label>De tus recetas (opcional)</label>
+          <select id="cookedRecPick">
+            <option value="">-- Escribir plato libre --</option>
+            ${recipeOptions}
+          </select>
+        ` : ''}
+        <label>Plato cocinado</label>
+        <input type="text" id="cookedTitle" value="${esc(defaultTitle)}" placeholder="Ej. Lentejas estofadas" required />
+        <div class="row-gap">
+          <div style="flex:1;">
+            <label>Dónde se guarda</label>
+            <select id="cookedLoc">
+              <option value="Nevera">❄️ Nevera</option>
+              <option value="Congelador">🧊 Congelador</option>
+            </select>
+          </div>
+          <div style="width:110px;">
+            <label>Raciones</label>
+            <input type="number" id="cookedPortions" value="2" min="1" max="30" required />
+          </div>
+        </div>
+        <div style="margin-top:16px;">
+          <button type="submit" class="btn btn-primary btn-block">Guardar en platos hechos</button>
+        </div>
+      </form>
+    `, {
+      skipHistory,
+      onRestore: () => openAddCookedModal(defaultTitle, recipeId, true)
+    });
+
+    const sel = document.getElementById('cookedRecPick');
+    if (sel) {
+      sel.onchange = () => {
+        if (sel.value && data.recipes[sel.value]) {
+          document.getElementById('cookedTitle').value = data.recipes[sel.value].title;
+        }
+      };
+    }
+
+    document.getElementById('cookedForm').onsubmit = (e) => {
+      e.preventDefault();
+      const id = uid();
+      const chosenRec = sel ? sel.value : recipeId;
+      const item = {
+        title: document.getElementById('cookedTitle').value.trim(),
+        recipeId: chosenRec || '',
+        location: document.getElementById('cookedLoc').value,
+        portions: Number(document.getElementById('cookedPortions').value) || 1,
+        date: toDateKey(new Date()),
+        author: cfg.userName || 'Yo'
+      };
+      data.inventory.cooked[id] = item;
+      saveLocal();
+      cloudWrite(`inventory/cooked/${id}`, 'PUT', item);
+      closeModal();
+      renderInventory();
+      toast('Guardado en Platos hechos');
+    };
+  }
+
+  function openRecipeDetail(id, skipHistory = false) {
+    const r = data.recipes[id];
+    if (!r) return;
+    const rTags = getRecipeTags(r);
+    const ingList = (r.ingredients || []).map(i => `<li>${esc(formatIng(i))}</li>`).join('');
+    openModal(`
+      <div class="modal-head">
+        <h2>📖 ${esc(r.title)}</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      ${r.image ? `<img class="preview-img" src="${esc(r.image)}" alt="${esc(r.title)}" style="margin-top:0; margin-bottom:10px;" />` : ''}
+      <div style="font-size:0.85rem; color:var(--muted); margin-bottom:8px;">
+        ${r.time ? `⏱️ ${esc(r.time)}` : ''}
+        ${r.author ? `${r.time ? ' · ' : ''}por ${esc(r.author)}` : ''}
+      </div>
+      ${rTags.length ? `
+        <div class="recipe-tags-wrap" style="margin-top:0; margin-bottom:12px;">
+          ${rTags.map(t => `<span class="recipe-tag-badge">${esc(t)}</span>`).join('')}
+        </div>
+      ` : ''}
+      <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
+        <button class="btn btn-primary btn-block" id="btnScheduleRec">📅 Programar en calendario</button>
+        ${(r.ingredients && r.ingredients.length) ? `<button class="btn btn-soft btn-block" id="btnSendIngShop">🛒 Enviar ingredientes a la compra</button>` : ''}
+      </div>
+      <strong>Ingredientes:</strong>
+      <ul style="margin:6px 0 14px; padding-left:20px; font-size:0.92rem;">${ingList || '<li>Sin ingredientes especificados</li>'}</ul>
+      <strong>Preparación:</strong>
+      <p style="white-space:pre-line; font-size:0.92rem; margin:6px 0 16px;">${esc(r.steps || 'Sin instrucciones.')}</p>
+      <div class="row-gap">
+        <button class="btn btn-ghost" id="btnEditRec" style="flex:1;">✏️ Editar</button>
+        <button class="btn btn-danger" id="btnDelRec">🗑️ Eliminar</button>
+      </div>
+    `, {
+      skipHistory,
+      onRestore: () => openRecipeDetail(id, true)
+    });
+
+    document.getElementById('btnScheduleRec').onclick = () => openQuickScheduleModal(r.title, id);
+    const btnSend = document.getElementById('btnSendIngShop');
+    if (btnSend) btnSend.onclick = () => openSendIngredientsModal(id);
+    document.getElementById('btnEditRec').onclick = () => openRecipeForm(id);
+    document.getElementById('btnDelRec').onclick = () => {
+      if (!confirm(`¿Eliminar "${r.title}"?`)) return;
+      delete data.recipes[id];
+      saveLocal();
+      cloudWrite(`recipes/${id}`, 'DELETE');
+      closeModal();
+      renderRecipes();
+      renderCalendar();
+      renderInventory();
+      toast('Receta eliminada');
+    };
+  }
+
+  function openSendIngredientsModal(recipeId, skipHistory = false) {
+    const r = data.recipes[recipeId];
+    if (!r) return;
+    const rowsHtml = (r.ingredients || []).map((ing, idx) => {
+      const name = getIngName(ing) || formatIng(ing);
+      return `
+        <label class="ing-check-row" style="margin:0; font-weight:500; color:var(--text); cursor:pointer;">
+          <div class="row-gap" style="flex:1;">
+            <input type="checkbox" class="check-box ing-pick" data-idx="${idx}" checked />
+            <span>${esc(formatIng(ing))}</span>
+          </div>
+          <span class="cat-tag">${esc(guessShopCat(name))}</span>
+        </label>
+      `;
+    }).join('');
+
+    openModal(`
+      <div class="modal-head">
+        <h2>🛒 Añadir a la compra</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <p style="margin:0 0 8px; font-size:0.85rem; color:var(--muted);">
+        Desmarca lo que ya tengas en casa de <strong>${esc(r.title)}</strong>:
+      </p>
+      <div class="row-gap" style="margin-bottom:8px;">
+        <button type="button" class="btn btn-ghost btn-xs" id="btnToggleAllIng">Desmarcar todos</button>
+      </div>
+      <div style="max-height:48vh; overflow-y:auto; margin-bottom:14px;">${rowsHtml}</div>
+      <button class="btn btn-primary btn-block" id="btnConfirmSendIng">Añadir seleccionados a la cesta</button>
+    `, {
+      skipHistory,
+      onRestore: () => openSendIngredientsModal(recipeId, true)
+    });
+
+    let allChecked = true;
+    document.getElementById('btnToggleAllIng').onclick = (e) => {
+      allChecked = !allChecked;
+      sheet.querySelectorAll('.ing-pick').forEach(cb => { cb.checked = allChecked; });
+      e.target.textContent = allChecked ? 'Desmarcar todos' : 'Marcar todos';
+    };
+
+    document.getElementById('btnConfirmSendIng').onclick = () => {
+      let count = 0;
+      sheet.querySelectorAll('.ing-pick:checked').forEach(cb => {
+        const ing = r.ingredients[Number(cb.dataset.idx)];
+        if (!ing) return;
+        const name = getIngName(ing) || formatIng(ing);
+        const qty = getIngQtyText(ing);
+        const sid = uid();
+        const item = { text: name, qty, cat: guessShopCat(name), done: false, author: cfg.userName || 'Yo' };
+        data.shopping[sid] = item;
+        cloudWrite(`shopping/${sid}`, 'PUT', item);
+        count++;
+      });
+      saveLocal();
+      closeModal();
+      renderShopping();
+      toast(count > 0 ? `🛒 ${count} ingredientes añadidos` : 'No se seleccionó ninguno');
+    };
+  }
+
+  function openQuickScheduleModal(title, recipeId = '', skipHistory = false) {
+    openModal(`
+      <div class="modal-head">
+        <h2>📅 Programar en calendario</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <p style="margin-top:0; font-weight:600;">${esc(title)}</p>
+      <form id="schedForm">
+        <label>Fecha</label>
+        <input type="date" id="schedDate" value="${esc(state.selectedDate)}" required />
+        <label>Comida del día</label>
+        <select id="schedSlot">
+          <option value="desayuno">☀️ Desayuno</option>
+          <option value="comida" selected>🍽️ Comida</option>
+          <option value="cena">🌙 Cena</option>
+        </select>
+        <label>Añadir tarea previa opcional (ej. poner en remojo)</label>
+        <input type="text" id="schedTask" placeholder="Opcional: ej. Sacar del congelador" />
+        <div style="margin-top:16px;">
+          <button type="submit" class="btn btn-primary btn-block">Asignar al calendario</button>
+        </div>
+      </form>
+    `, {
+      skipHistory,
+      onRestore: () => openQuickScheduleModal(title, recipeId, true)
+    });
+
+    document.getElementById('schedForm').onsubmit = (e) => {
+      e.preventDefault();
+      const dKey = document.getElementById('schedDate').value;
+      const slot = document.getElementById('schedSlot').value;
+      const prepTask = document.getElementById('schedTask').value.trim();
+
+      data.calendar[dKey] = data.calendar[dKey] || {};
+      data.calendar[dKey][slot] = data.calendar[dKey][slot] || {};
+      const id = uid();
+      const entry = {
+        title,
+        recipeId: recipeId || '',
+        author: cfg.userName || 'Yo',
+        authorClientId: MY_CLIENT_ID
+      };
+      data.calendar[dKey][slot][id] = entry;
+      cloudWrite(`calendar/${dKey}/${slot}/${id}`, 'PUT', entry);
+
+      if (prepTask) {
+        const tid = uid();
+        const taskText = `${prepTask} (${title})`;
+        const tEntry = {
+          text: taskText,
+          time: '',
+          done: false,
+          author: cfg.userName || 'Yo',
+          authorClientId: MY_CLIENT_ID
+        };
+        data.calendar[dKey].tareas = data.calendar[dKey].tareas || {};
+        data.calendar[dKey].tareas[tid] = tEntry;
+        cloudWrite(`calendar/${dKey}/tareas/${tid}`, 'PUT', tEntry);
+
+        emitNotification({
+          kind: 'task_created',
+          title: taskText,
+          date: dKey,
+          slot: 'tareas',
+          targetAuthor: '',
+          targetClientId: ''
+        });
+      }
+
+      state.selectedDate = dKey;
+      syncOffsetsToSelected();
+      saveLocal();
+      closeModal();
+      renderCalendar();
+      toast('Asignado al calendario');
+    };
+  }
+
+  function compressImage(file) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxSide = 480;
+          let w = img.width, h = img.height;
+          if (w > h && w > maxSide) { h = Math.round(h * maxSide / w); w = maxSide; }
+          else if (h >= w && h > maxSide) { w = Math.round(w * maxSide / h); h = maxSide; }
+          const canvas = document.createElement('canvas');
+          canvas.width = w; canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', 0.72));
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function unitOptionsHtml(selectedUnit = 'ud') {
+    return ING_UNITS.map(u =>
+      `<option value="${esc(u.value)}" ${u.value === selectedUnit ? 'selected' : ''}>${esc(u.label)}</option>`
+    ).join('');
+  }
+
+  function openRecipeForm(editId = null, skipHistory = false) {
+    const r = editId ? data.recipes[editId] : { title: '', tags: [], time: '', image: '', ingredients: [], steps: '' };
+    let selectedTags = [...getRecipeTags(r)];
+    let draftIngredients = (r.ingredients || []).map(normalizeIng).filter(i => i.name);
+
+    openModal(`
+      <div class="modal-head">
+        <h2>${editId ? '✏️ Editar receta' : '➕ Nueva receta'}</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <form id="recForm">
+        <label>Nombre del plato</label>
+        <input type="text" id="recTitle" value="${esc(r.title)}" required placeholder="Ej. Paella mixta" />
+
+        <label>Tiempo estimado (opcional)</label>
+        <input type="text" id="recTime" value="${esc(r.time || '')}" placeholder="Ej. 30 min" />
+
+        <label id="recTagsCountLabel">Tags (selecciona todos los que apliquen)</label>
+        <div id="recTagsContainer" style="border:1px solid var(--border); border-radius:12px; padding:10px; background:#fff;"></div>
+        <div class="row-gap" style="margin-top:8px;">
+          <input type="text" id="customTagInput" placeholder="Añadir tag personalizado (ej. Sin gluten)" />
+          <button type="button" class="btn btn-soft btn-sm" id="btnAddCustomTag" style="white-space:nowrap;">+ Tag</button>
+        </div>
+
+        <label>Foto del plato (subir desde móvil o pegar enlace)</label>
+        <input type="file" id="recFile" accept="image/*" style="padding:7px;" />
+        <input type="url" id="recImgUrl" value="${esc(r.image || '')}" placeholder="O pega aquí una URL de imagen (https://...)" style="margin-top:6px;" />
+        <img id="recImgPreview" class="preview-img" src="${esc(r.image || '')}" style="display:${r.image ? 'block' : 'none'};" />
+
+        <label>Ingredientes (añade elemento a elemento)</label>
+        <div class="ing-builder-list" id="ingBuilderList"></div>
+        <div class="ing-add-bar">
+          <input type="text" id="newIngQty" placeholder="Cant." inputmode="decimal" />
+          <select id="newIngUnit">${unitOptionsHtml('ud')}</select>
+          <input type="text" id="newIngName" placeholder="Ingrediente..." />
+          <button type="button" class="btn btn-soft btn-sm" id="btnAddIng">+ Añadir</button>
+        </div>
+
+        <label>Proceso / Preparación</label>
+        <textarea id="recSteps" rows="5" placeholder="1. Sofríe la verdura...&#10;2. Añade el caldo...">${esc(r.steps || '')}</textarea>
+
+        <div style="margin-top:16px;">
+          <button type="submit" class="btn btn-primary btn-block">Guardar receta</button>
+        </div>
+      </form>
+    `, {
+      skipHistory,
+      onRestore: () => openRecipeForm(editId, true)
+    });
+
+    const tagsContainer = document.getElementById('recTagsContainer');
+    const tagsCountLbl = document.getElementById('recTagsCountLabel');
+    const customTagInp = document.getElementById('customTagInput');
+
+    function renderTagSelector() {
+      tagsCountLbl.textContent = `Tags (${selectedTags.length} seleccionado${selectedTags.length === 1 ? '' : 's'})`;
+      tagsContainer.innerHTML = '';
+
+      const knownSet = new Set(DEFAULT_RECIPE_TAGS);
+      const extraTags = [...new Set([
+        ...getCustomTags(),
+        ...selectedTags.filter(t => !knownSet.has(t))
+      ])].sort((a, b) => a.localeCompare(b));
+
+      const groups = extraTags.length
+        ? [...RECIPE_TAG_GROUPS, { label: 'Personalizados', tags: extraTags }]
+        : RECIPE_TAG_GROUPS;
+
+      groups.forEach((grp, gIdx) => {
+        const titleEl = document.createElement('div');
+        titleEl.className = 'tag-group-title';
+        if (gIdx === 0) titleEl.style.marginTop = '0';
+        titleEl.textContent = grp.label;
+        tagsContainer.appendChild(titleEl);
+
+        const cloud = document.createElement('div');
+        cloud.className = 'tag-picker-cloud';
+        grp.tags.forEach(tag => {
+          const active = selectedTags.includes(tag);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tag-pick-btn' + (active ? ' active' : '');
+          btn.textContent = (active ? '✓ ' : '') + tag;
+          btn.onclick = () => {
+            const idx = selectedTags.indexOf(tag);
+            if (idx >= 0) selectedTags.splice(idx, 1);
+            else selectedTags.push(tag);
+            renderTagSelector();
+          };
+          cloud.appendChild(btn);
+        });
+        tagsContainer.appendChild(cloud);
+      });
+    }
+
+    function addCustomTag() {
+      const val = customTagInp.value.trim();
+      if (!val) return;
+      const matchExisting = [...DEFAULT_RECIPE_TAGS, ...getCustomTags(), ...selectedTags]
+        .find(t => norm(t) === norm(val));
+      const finalTag = matchExisting || val;
+      if (!selectedTags.includes(finalTag)) selectedTags.push(finalTag);
+      customTagInp.value = '';
+      renderTagSelector();
+    }
+
+    document.getElementById('btnAddCustomTag').onclick = addCustomTag;
+    customTagInp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addCustomTag();
+      }
+    });
+    renderTagSelector();
+
+    const listEl = document.getElementById('ingBuilderList');
+    const qtyEl = document.getElementById('newIngQty');
+    const unitEl = document.getElementById('newIngUnit');
+    const nameEl = document.getElementById('newIngName');
+
+    function renderIngBuilder() {
+      listEl.innerHTML = '';
+      if (draftIngredients.length === 0) {
+        listEl.innerHTML = '<div style="font-size:0.8rem; color:var(--muted); padding:4px 2px;">Aún no has añadido ingredientes.</div>';
+        return;
+      }
+      draftIngredients.forEach((ing, idx) => {
+        const row = document.createElement('div');
+        row.className = 'ing-builder-row';
+        row.innerHTML = `
+          <input type="text" value="${esc(ing.qty)}" placeholder="Cant." data-f="qty" />
+          <select data-f="unit">${unitOptionsHtml(ing.unit)}</select>
+          <input type="text" value="${esc(ing.name)}" placeholder="Ingrediente" data-f="name" />
+          <button type="button" class="btn btn-danger btn-xs" title="Quitar">✕</button>
+        `;
+        row.querySelector('[data-f="qty"]').oninput = (e) => { draftIngredients[idx].qty = e.target.value.trim(); };
+        row.querySelector('[data-f="unit"]').onchange = (e) => { draftIngredients[idx].unit = e.target.value; };
+        row.querySelector('[data-f="name"]').oninput = (e) => { draftIngredients[idx].name = e.target.value; };
+        row.querySelector('button').onclick = () => {
+          draftIngredients.splice(idx, 1);
+          renderIngBuilder();
+        };
+        listEl.appendChild(row);
+      });
+    }
+
+    function addIngredientFromBar() {
+      const name = nameEl.value.trim();
+      if (!name) {
+        nameEl.focus();
+        return false;
+      }
+      draftIngredients.push({
+        qty: qtyEl.value.trim(),
+        unit: unitEl.value,
+        name
+      });
+      qtyEl.value = '';
+      nameEl.value = '';
+      renderIngBuilder();
+      qtyEl.focus();
+      return true;
+    }
+
+    document.getElementById('btnAddIng').onclick = addIngredientFromBar;
+    nameEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addIngredientFromBar();
+      }
+    });
+
+    renderIngBuilder();
+
+    const imgInput = document.getElementById('recImgUrl');
+    const preview = document.getElementById('recImgPreview');
+    imgInput.oninput = () => {
+      preview.src = imgInput.value;
+      preview.style.display = imgInput.value ? 'block' : 'none';
+    };
+    document.getElementById('recFile').onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      toast('Optimizando foto...');
+      const dataUrl = await compressImage(file);
+      imgInput.value = dataUrl;
+      preview.src = dataUrl;
+      preview.style.display = 'block';
+    };
+
+    document.getElementById('recForm').onsubmit = (e) => {
+      e.preventDefault();
+      if (customTagInp.value.trim()) addCustomTag();
+      if (nameEl.value.trim()) addIngredientFromBar();
+
+      const cleanIngredients = draftIngredients
+        .map(i => ({ qty: i.qty.trim(), unit: i.unit, name: i.name.trim() }))
+        .filter(i => i.name);
+
+      const id = editId || uid();
+      const rec = {
+        title: document.getElementById('recTitle').value.trim(),
+        tags: [...new Set(selectedTags)],
+        time: document.getElementById('recTime').value.trim(),
+        image: imgInput.value.trim(),
+        ingredients: cleanIngredients,
+        steps: document.getElementById('recSteps').value.trim(),
+        author: r.author || cfg.userName || 'Yo'
+      };
+      data.recipes[id] = rec;
+      saveLocal();
+      cloudWrite(`recipes/${id}`, 'PUT', rec);
+      closeModal();
+      renderRecipes();
+      renderInventory();
+      toast('Receta guardada');
+    };
+  }
+
+  // ---------------- AJUSTES DE FAMILIA Y SINCRONIZACIÓN ----------------
+  function openSettingsModal(skipHistory = false) {
+    const shareLink = isCloudEnabled()
+      ? `${location.origin}${location.pathname}?db=${encodeURIComponent(cfg.dbUrl)}&casa=${encodeURIComponent(cfg.houseCode)}`
+      : '';
+    const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+
+    openModal(`
+      <div class="modal-head">
+        <h2>⚙️ Familia y Sincronización</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <form id="cfgForm">
+        <label>Tu nombre (aparecerá en lo que añadas)</label>
+        <input type="text" id="cfgName" value="${esc(cfg.userName)}" required placeholder="Ej. Laura" />
+
+        <label>URL de Firebase Realtime Database</label>
+        <input type="text" id="cfgDb" value="${esc(cfg.dbUrl)}" placeholder="https://tu-proyecto-default-rtdb.europe-west1.firebasedatabase.app" />
+
+        <label>Código de Casa (el mismo para toda la familia)</label>
+        <input type="text" id="cfgHouse" value="${esc(cfg.houseCode)}" placeholder="Ej. casa-garcia-9482" />
+
+        <div class="row-gap" style="margin-top:14px;">
+          <button type="submit" class="btn btn-primary" style="flex:1;">Guardar y conectar</button>
+          ${isCloudEnabled() ? `<button type="button" class="btn btn-ghost" id="btnDisconnect">Modo local</button>` : ''}
+        </div>
+      </form>
+
+      ${perm === 'default' ? `
+        <div style="margin-top:12px;">
+          <button type="button" class="btn btn-soft btn-block" id="btnCfgNotif">🔔 Activar notificaciones del navegador</button>
+        </div>
+      ` : ''}
+
+      ${shareLink ? `
+        <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
+          <button class="btn btn-soft btn-block" id="btnCopyInvite">📲 Copiar enlace de invitación para la familia</button>
+          <div style="font-size:0.76rem; color:var(--muted); margin-top:5px;">
+            Manda este enlace por WhatsApp a los de casa. Al abrirlo se conectarán automáticamente.
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="guide-box">
+        <strong>¿Cómo activar la sincronización gratis en 2 minutos?</strong>
+        <ol>
+          <li>Entra en <a href="https://console.firebase.google.com" target="_blank" rel="noopener">console.firebase.google.com</a> y crea un proyecto (sin Analytics, 100% gratis).</li>
+          <li>En el menú izquierdo abre <b>Compilación → Realtime Database → Crear base de datos</b>.</li>
+          <li>Elige <b>Comenzar en modo de prueba</b> y copia la URL superior (acaba en <code>.firebasedatabase.app</code>).</li>
+          <li>Pégala arriba, inventa un Código de Casa y pulsa <b>Guardar y conectar</b>.</li>
+        </ol>
+      </div>
+    `, {
+      skipHistory,
+      onRestore: () => openSettingsModal(true)
+    });
+
+    const btnCfgNotif = document.getElementById('btnCfgNotif');
+    if (btnCfgNotif && typeof Notification !== 'undefined') {
+      btnCfgNotif.onclick = async () => {
+        try {
+          const res = await Notification.requestPermission();
+          if (res === 'granted') toast('🔔 Notificaciones activadas');
+          openSettingsModal(true);
+        } catch (e) {}
+      };
+    }
+
+    document.getElementById('cfgForm').onsubmit = async (e) => {
+      e.preventDefault();
+      cfg.userName = document.getElementById('cfgName').value.trim() || 'Yo';
+      cfg.dbUrl = sanitizeDbUrl(document.getElementById('cfgDb').value);
+      cfg.houseCode = sanitizeHouse(document.getElementById('cfgHouse').value);
+      saveCfg();
+      closeModal();
+      await connectCloud(true);
+      toast(isCloudEnabled() ? 'Sincronización activada' : 'Nombre guardado');
+    };
+
+    const btnDis = document.getElementById('btnDisconnect');
+    if (btnDis) btnDis.onclick = () => {
+      cfg.dbUrl = ''; cfg.houseCode = '';
+      saveCfg();
+      connectCloud(false);
+      closeModal();
+      toast('Cambiado a modo local');
+    };
+
+    const btnCopy = document.getElementById('btnCopyInvite');
+    if (btnCopy) btnCopy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(shareLink);
+        toast('¡Enlace copiado! Pégalo en WhatsApp');
+      } catch (e) {
+        prompt('Copia este enlace:', shareLink);
+      }
+    };
+  }
+
+  document.getElementById('btnSettings').onclick = () => openSettingsModal();
+
+  function renderAll() {
+    renderCalendar();
+    renderShopping();
+    renderInventory();
+    renderRecipes();
+    renderNotificationsBadge();
+  }
+
+  // ---------------- INICIO ----------------
+  setupAppLogo();
+  initData();
+  initAppHistory();
+  setupCalendarSwipe();
+  renderAll();
+  if (isCloudEnabled()) connectCloud(false);
+})();
