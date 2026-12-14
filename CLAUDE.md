@@ -31,6 +31,9 @@ No hay compilación ni `npm`: son archivos estáticos que el navegador abre tal 
 | `index.html` | La estructura de las pantallas (HTML). |
 | `css/styles.css` | Todo el aspecto visual (colores, tamaños...). Variables de color en `:root`. |
 | `js/app.js` | Toda la lógica, dentro de una única función `(() => { ... })()`. |
+| `js/firebase-config.js` | Datos de conexión de Firebase, clave pública de avisos y dirección del programa de avisos (no son secretos). |
+| `database.rules.json` | Reglas de seguridad de Firebase (se copian a mano en la consola). |
+| `worker/` | Programa de Cloudflare que envía avisos y recordatorios. |
 | `sw.js` | Service worker: guarda la app en el móvil (abre sin internet; con internet usa siempre lo último publicado) y gestiona los avisos. |
 | `manifest.webmanifest` | Datos para instalar la app (nombre, colores, iconos). Necesario para Play Store. |
 | `icons/` | Iconos de la app. `icon.svg` es el original; los PNG se generan a partir de él. |
@@ -39,17 +42,28 @@ No hay compilación ni `npm`: son archivos estáticos que el navegador abre tal 
 
 Si cambias el logo, cambia **a la vez** `APP_LOGO_SVG` en `js/app.js` y `icons/icon.svg` / `icons/icon-maskable.svg`, y vuelve a generar los PNG.
 
-### Datos y sincronización (estado actual)
+### Datos y sincronización
 
-- Todo el estado vive en el objeto `data` de `js/app.js`:
+- Todo el estado de la casa activa vive en el objeto `data` de `js/app.js`:
   `calendar/{AAAA-MM-DD}/{desayuno|comida|cena|tareas}/{id}`, `shopping/{id}`, `recipes/{id}`,
   `inventory/{cooked|pantry|cookable}/{id}`, `notifications/{id}`.
-- Se guarda en `localStorage` (claves `nuestra_cocina_*_v1`) y, si hay nube configurada, en
-  **Firebase Realtime Database** bajo `casas/{codigoCasa}` usando la API REST (`fetch`) y
-  `EventSource` para recibir cambios en vivo.
-- **No hay inicio de sesión**: cualquiera que conozca la URL de la base de datos puede leer o borrar datos.
-  Arreglar esto es prioritario antes de que la use más gente (ver hoja de ruta).
-- Las fotos de recetas se guardan como texto (JPEG en base64, máx. 480 px) dentro de la propia receta.
+- Se guarda en `localStorage` (claves `nuestra_cocina_*_v1`) y, con sesión iniciada y casa elegida, en
+  **Firebase Realtime Database** con el **SDK oficial** (`firebase-*-compat.js` desde gstatic, versión fija en `index.html`).
+  Todas las escrituras pasan por `cloudWrite(ruta, 'PUT'|'PATCH'|'DELETE', valor)`.
+- Estructura en la nube (las reglas están en `database.rules.json`, se pegan a mano en la consola de Firebase):
+  - `hogares/{casaId}/datos/...` → el objeto `data` de la casa.
+  - `hogares/{casaId}/info` → nombre de la casa. `hogares/{casaId}/miembros/{uid}` → `{nombre, foto, rol: admin|miembro}`.
+  - `hogares/{casaId}/invitaciones/{código}` → `{caduca, creadoPor}` (enlace `?unirse=<casaId>.<código>`, 7 días, varios usos).
+  - `usuarios/{uid}/hogares/{casaId}` → casas de cada persona. `usuarios/{uid}/tokens/{clave}` → móviles con avisos activados.
+  - `recordatorios/{minuto UTC AAAAMMDDHHmm}/{casaId}_{tareaId}` → tareas con hora que hay que avisar.
+  - `casas/{código}` → datos de la **versión antigua** (sin sesión). Solo como copia; el dueño puede borrarlos.
+- Inicio de sesión **solo con Google** (Firebase Authentication). También se puede «Usar sin cuenta (solo en este móvil)».
+- Avisos con la app cerrada: la app llama a `POST {NC_AVISOS_URL}/avisar` (programa de `worker/`, en Cloudflare), que comprueba
+  la sesión y que la persona es de la casa, y manda el aviso por **Firebase Cloud Messaging** al resto de miembros.
+  El mismo programa revisa `recordatorios/` cada minuto. Se publica solo con `.github/workflows/worker.yml` al fusionar en `main`.
+- Los datos de conexión (Firebase, clave VAPID, dirección del programa de avisos) están en `js/firebase-config.js`.
+  Guía paso a paso para configurarlo todo: [docs/CONFIGURAR_NUBE_Y_AVISOS.md](docs/CONFIGURAR_NUBE_Y_AVISOS.md).
+- Las fotos de recetas se guardan como texto (JPEG en base64, máx. 480 px) dentro de la propia receta (máx. 400 000 caracteres por reglas).
 - Los **datos de conexión web** de Firebase (`apiKey`, `authDomain`, `databaseURL`, `projectId`, `appId`, `messagingSenderId`,
   clave VAPID pública) **sí** se pueden subir: Firebase los diseña para ir dentro de la app y lo que protege los datos son las reglas.
 - **Nunca** subas al repositorio claves privadas, cuentas de servicio (`*.json` de Google Cloud), tokens de Cloudflare
