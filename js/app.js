@@ -607,15 +607,30 @@
       if (navigator.vibrate) {
         try { navigator.vibrate([90, 50, 90]); } catch (e) {}
       }
-      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        try {
-          new Notification('Nuestra Cocina', {
-            body: `${parts.icon} ${parts.text}`,
-            tag: latestId
-          });
-        } catch (e) {}
-      }
+      showDeviceNotification(`${parts.icon} ${parts.text}`, latestId);
     }
+  }
+
+  // Muestra un aviso del sistema. En Android solo funciona a través del service worker;
+  // si no está disponible (p. ej. en algún navegador de ordenador antiguo) se usa el aviso clásico.
+  async function showDeviceNotification(body, tag) {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const options = { body, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) { await reg.showNotification('Nuestra Cocina', options); return; }
+      }
+      new Notification('Nuestra Cocina', options);
+    } catch (e) {}
+  }
+
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    if (!/^https:|^http:\/\/(localhost|127\.0\.0\.1)/.test(location.href)) return;
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
   }
 
   function openNotificationsModal(skipHistory = false) {
@@ -3361,6 +3376,7 @@
   }
 
   // ---------------- INICIO ----------------
+  registerServiceWorker();
   setupAppLogo();
   initData();
   initAppHistory();
