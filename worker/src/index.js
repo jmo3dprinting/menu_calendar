@@ -1,0 +1,212 @@
+/* Nuestra Cocina · avisos (Cloudflare Worker)
+ *
+ * POST /avisar  → un miembro de una casa avisa al resto de miembros (Firebase Cloud Messaging).
+ *
+ * Variables (wrangler.toml): FIREBASE_PROJECT_ID, FIREBASE_DB_URL, ALLOWED_ORIGINS
+ * Secreto (panel de Cloudflare): FIREBASE_SERVICE_ACCOUNT = contenido del JSON de la cuenta de servicio.
+ */
+
+const GOOGLE_JWKS = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+const SCOPES = [
+  'https://www.googleapis.com/auth/firebase.database',
+  'https://www.googleapis.com/auth/userinfo.email',
+  'https://www.googleapis.com/auth/firebase.messaging'
+].join(' ');
+
+// Cachés en memoria (duran mientras Cloudflare mantenga vivo el programa).
+let jwksCache = { keys: null, until: 0 };
+let accessCache = { token: null, until: 0 };
+let signKeyCache = null;
+
+// ---------- utilidades ----------
+function b64urlToBytes(s) {
+  s = s.replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function bytesToB64url(bytes) {
+  let bin = '';
+  bytes.forEach(b => { bin += String.fromCharCode(b); });
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function strToB64url(str) { return bytesToB64url(new TextEncoder().encode(str)); }
+
+function json(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+}
+
+function corsHeaders(request, env) {
+  const origin = request.headers.get('Origin') || '';
+  const allowed = (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (!allowed.includes(origin)) return {};
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Max-Age': '86400',
+    'Vary': 'Origin'
+  };
+}
+
+// ---------- verificar la sesión de Firebase del que llama ----------
+async function getJwks() {
+  if (jwksCache.keys && Date.now() < jwksCache.until) return jwksCache.keys;
+  const res = await fetch(GOOGLE_JWKS);
+  const body = await res.json();
+  const maxAge = Number((res.headers.get('Cache-Control') || '').match(/max-age=(\d+)/)?.[1] || 3600);
+  jwksCache = { keys: body.keys || [], until: Date.now() + maxAge * 1000 };
+  return jwksCache.keys;
+}
+
+async function verifyIdToken(idToken, projectId) {
+  const parts = (idToken || '').split('.');
+  if (parts.length !== 3) throw new Error('token mal formado');
+  const header = JSON.parse(new TextDecoder().decode(b64urlToBytes(parts[0])));
+  const payload = JSON.parse(new TextDecoder().decode(b64urlToBytes(parts[1])));
+  if (header.alg !== 'RS256') throw new Error('algoritmo no válido');
+  const jwk = (await getJwks()).find(k => k.kid === header.kid);
+  if (!jwk) throw new Error('clave desconocida');
+  const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+  const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64urlToBytes(parts[2]), new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
+  if (!ok) throw new Error('firma no válida');
+  const now = Math.floor(Date.now() / 1000);
+  if (payload.aud !== projectId) throw new Error('aud');
+  if (payload.iss !== `https://securetoken.google.com/${projectId}`) throw new Error('iss');
+  if (!(payload.exp > now)) throw new Error('caducado');
+  if (payload.iat > now + 300) throw new Error('iat');
+  if (!payload.sub) throw new Error('sin usuario');
+  return payload.sub;
+}
+
+// ---------- acceso como administrador (cuenta de servicio) ----------
+async function getSignKey(sa) {
+  if (signKeyCache) return signKeyCache;
+  const pem = sa.private_key.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+  const der = Uint8Array.from(atob(pem), c => c.charCodeAt(0));
+  signKeyCache = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  return signKeyCache;
+}
+
+async function getAccessToken(env) {
+  if (accessCache.token && Date.now() < accessCache.until) return accessCache.token;
+  const sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
+  const now = Math.floor(Date.now() / 1000);
+  const head = strToB64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const claims = strToB64url(JSON.stringify({
+    iss: sa.client_email, scope: SCOPES, aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600
+  }));
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', await getSignKey(sa), new TextEncoder().encode(`${head}.${claims}`));
+  const assertion = `${head}.${claims}.${bytesToB64url(new Uint8Array(sig))}`;
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: `grant_type=${encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer')}&assertion=${assertion}`
+  });
+  const body = await res.json();
+  if (!body.access_token) throw new Error('No se pudo obtener acceso de Google: ' + JSON.stringify(body));
+  accessCache = { token: body.access_token, until: Date.now() + (body.expires_in - 300) * 1000 };
+  return accessCache.token;
+}
+
+async function db(env, path, method = 'GET', body) {
+  const token = await getAccessToken(env);
+  const res = await fetch(`${env.FIREBASE_DB_URL.replace(/\/+$/, '')}/${path}.json`, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  if (!res.ok) throw new Error(`DB ${method} ${path}: ${res.status}`);
+  return res.json();
+}
+
+// ---------- envío de avisos ----------
+async function sendToToken(env, token, msg) {
+  const access = await getAccessToken(env);
+  const res = await fetch(`https://fcm.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/messages:send`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${access}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message: {
+        token,
+        data: msg,
+        webpush: { headers: { Urgency: 'high', TTL: '86400' } }
+      }
+    })
+  });
+  if (res.ok) return 'ok';
+  const text = await res.text();
+  if (res.status === 404 || /UNREGISTERED|registration-token-not-registered|INVALID_ARGUMENT/.test(text)) return 'invalid';
+  console.warn('FCM', res.status, text);
+  return 'error';
+}
+
+// Manda un aviso a todos los móviles de los usuarios indicados. Borra los móviles que ya no existen.
+async function sendToUsers(env, uids, msg) {
+  let sent = 0;
+  await Promise.all(uids.map(async (uid) => {
+    const tokens = (await db(env, `usuarios/${uid}/tokens`)) || {};
+    await Promise.all(Object.entries(tokens).map(async ([key, t]) => {
+      if (!t || !t.token) return;
+      const r = await sendToToken(env, t.token, msg);
+      if (r === 'ok') sent++;
+      else if (r === 'invalid') await db(env, `usuarios/${uid}/tokens/${key}`, 'DELETE').catch(() => {});
+    }));
+  }));
+  return sent;
+}
+
+function cleanText(s, max) {
+  return String(s || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
+}
+
+async function handleAvisar(request, env) {
+  const auth = request.headers.get('Authorization') || '';
+  let uid;
+  try {
+    uid = await verifyIdToken(auth.replace(/^Bearer\s+/i, ''), env.FIREBASE_PROJECT_ID);
+  } catch (e) {
+    return json({ error: 'Sesión no válida' }, 401);
+  }
+  let body;
+  try { body = await request.json(); } catch (e) { return json({ error: 'Petición no válida' }, 400); }
+  const casa = cleanText(body.casa, 40);
+  const text = cleanText(body.body, 300);
+  const id = cleanText(body.id, 40);
+  if (!/^[-\w]{10,40}$/.test(casa) || !text) return json({ error: 'Faltan datos' }, 400);
+
+  const miembros = (await db(env, `hogares/${casa}/miembros`)) || {};
+  if (!miembros[uid]) return json({ error: 'No eres miembro de esta casa' }, 403);
+  const nombre = (await db(env, `hogares/${casa}/info/nombre`)) || 'Casa';
+
+  const otros = Object.keys(miembros).filter(m => m !== uid);
+  const sent = await sendToUsers(env, otros, {
+    title: `Nuestra Cocina · ${cleanText(nombre, 60)}`,
+    body: text,
+    tag: id || `aviso-${Date.now()}`,
+    url: './'
+  });
+  return json({ enviados: sent });
+}
+
+export default {
+  async fetch(request, env) {
+    const cors = corsHeaders(request, env);
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+    const url = new URL(request.url);
+    try {
+      if (request.method === 'POST' && url.pathname === '/avisar') {
+        const res = await handleAvisar(request, env);
+        Object.entries(cors).forEach(([k, v]) => res.headers.set(k, v));
+        return res;
+      }
+      if (url.pathname === '/') return json({ ok: true, servicio: 'Nuestra Cocina · avisos' }, 200, cors);
+      return json({ error: 'No encontrado' }, 404, cors);
+    } catch (e) {
+      console.error(e);
+      return json({ error: 'Error interno' }, 500, cors);
+    }
+  }
+};

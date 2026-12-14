@@ -1,0 +1,12 @@
+# Programa de Cloudflare que envía los avisos de Nuestra Cocina.
+# Los valores de [vars] no son secretos. El secreto FIREBASE_SERVICE_ACCOUNT
+# se guarda a mano en el panel de Cloudflare (Settings → Variables and Secrets), nunca aquí.
+name = "nuestra-cocina-avisos"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+FIREBASE_PROJECT_ID = "PENDIENTE"
+FIREBASE_DB_URL = "PENDIENTE"
+ALLOWED_ORIGINS = "https://jmo3dprinting.github.io,http://localhost:8765"

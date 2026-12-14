@@ -518,17 +518,31 @@
     pruneOldNotifications();
     saveLocal();
     cloudWrite(`notifications/${nid}`, 'PUT', notif);
+    notifyFamily(nid, notif);
     renderNotificationsBadge();
   }
 
-  function formatNotifParts(n) {
+  function formatNotifParts(n, opts = {}) {
     const actor = n.actor || 'Otro usuario';
     const slotLabel = SLOTS.find(s => s.key === n.slot)?.label || '';
-    const isMine = isEntryMine(n.targetAuthor, n.targetClientId);
+    // neutral: texto para el aviso que va a otros móviles (no sabemos quién lo leerá).
+    const isMine = !opts.neutral && isEntryMine(n.targetAuthor, n.targetClientId);
     const ownerText = isMine ? 'tu programación' : (n.targetAuthor ? `la programación de ${n.targetAuthor}` : 'una programación');
     const taskOwnerText = isMine ? 'tu tarea' : (n.targetAuthor ? `la tarea de ${n.targetAuthor}` : 'una tarea');
 
     switch (n.kind) {
+      case 'meal_added':
+        return {
+          icon: '🍽️',
+          text: `${actor} puso "${n.title}" (${formatShortDateKey(n.date)}${slotLabel ? ' · ' + slotLabel : ''})`
+        };
+      case 'recipe_added':
+        return { icon: '📖', text: `${actor} añadió la receta "${n.title}"` };
+      case 'cooked_added':
+        return {
+          icon: '🍱',
+          text: `${actor} guardó "${n.title}"${n.portions ? ` (${n.portions} ${Number(n.portions) === 1 ? 'ración' : 'raciones'})` : ''}${n.location ? ' · ' + n.location : ''}`
+        };
       case 'meal_deleted':
         return {
           icon: '🗑️',
@@ -882,8 +896,10 @@
     await fb.auth.signOut();
   }
 
-  // Se sustituye en issues posteriores (p. ej. para borrar el token de avisos de este móvil).
-  async function onBeforeSignOut() {}
+  // Antes de cerrar sesión: este móvil deja de recibir avisos de esa cuenta.
+  async function onBeforeSignOut() {
+    if (cfg.pushOn) await disablePush();
+  }
 
   function onSignedIn(user) {
     currentUser = user;
@@ -893,6 +909,7 @@
     showWelcome(false);
     renderAll();
     startHouses();
+    refreshPushOnSignIn();
   }
 
   function onSignedOut(wasSignedIn) {
@@ -1183,6 +1200,94 @@
       closeModal();
       await joinHouse(inv);
     };
+  }
+
+  // ---------------- AVISOS CON LA APP CERRADA (FCM + CLOUDFLARE) ----------------
+  const messaging = (() => {
+    try {
+      if (!fb || !firebase.messaging || !firebase.messaging.isSupported()) return null;
+      return firebase.messaging(fb.app);
+    } catch (e) { return null; }
+  })();
+
+  function isPushAvailable() {
+    return Boolean(messaging && window.NC_VAPID_KEY && window.NC_AVISOS_URL && 'serviceWorker' in navigator);
+  }
+
+  async function tokenKey(token) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+    return Array.from(new Uint8Array(buf)).slice(0, 16).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  // Guarda en la nube el "token" de este móvil para que el programa de avisos sepa a dónde mandar.
+  async function registerPushToken() {
+    if (!isPushAvailable() || !currentUser) return false;
+    const reg = await navigator.serviceWorker.ready;
+    const token = await messaging.getToken({ vapidKey: window.NC_VAPID_KEY, serviceWorkerRegistration: reg });
+    if (!token) return false;
+    const key = await tokenKey(token);
+    if (cfg.pushKey && cfg.pushKey !== key) {
+      fb.db.ref(`usuarios/${currentUser.uid}/tokens/${cfg.pushKey}`).remove().catch(() => {});
+    }
+    await fb.db.ref(`usuarios/${currentUser.uid}/tokens/${key}`).set({
+      token,
+      actualizado: firebase.database.ServerValue.TIMESTAMP,
+      dispositivo: navigator.userAgent.slice(0, 120)
+    });
+    cfg.pushKey = key;
+    cfg.pushOn = true;
+    saveCfg();
+    return true;
+  }
+
+  async function enablePush() {
+    if (!isPushAvailable()) { toast('Los avisos no están disponibles en este navegador'); return false; }
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') {
+      toast('Sin permiso de avisos. Actívalo en los ajustes del móvil.', 4000);
+      return false;
+    }
+    try {
+      await registerPushToken();
+      toast('🔔 Avisos activados en este móvil');
+      return true;
+    } catch (e) {
+      console.warn('No se pudieron activar los avisos', e);
+      toast('⚠️ No se pudieron activar los avisos. ¿Hay internet?');
+      return false;
+    }
+  }
+
+  async function disablePush() {
+    const key = cfg.pushKey;
+    cfg.pushOn = false;
+    cfg.pushKey = '';
+    saveCfg();
+    if (currentUser && key) await fb.db.ref(`usuarios/${currentUser.uid}/tokens/${key}`).remove().catch(() => {});
+    if (messaging) await messaging.deleteToken().catch(() => {});
+  }
+
+  // Al entrar: si este móvil tenía los avisos activados, se renueva su token (caducan con el tiempo).
+  function refreshPushOnSignIn() {
+    if (cfg.pushOn && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      registerPushToken().catch(() => {});
+    }
+  }
+
+  // Pide al programa de avisos que avise al resto de la casa.
+  async function notifyFamily(id, notif) {
+    if (!isCloudEnabled() || !window.NC_AVISOS_URL) return;
+    try {
+      const parts = formatNotifParts(notif, { neutral: true });
+      const idToken = await currentUser.getIdToken();
+      await fetch(`${window.NC_AVISOS_URL.replace(/\/+$/, '')}/avisar`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ casa: cfg.casaId, id, body: `${parts.icon} ${parts.text}` })
+      });
+    } catch (e) {
+      console.warn('No se pudo avisar a la familia', e);
+    }
   }
 
   function initData() {
@@ -3119,6 +3224,7 @@
       data.calendar[dateKey][slotKey][id] = entry;
       saveLocal();
       cloudWrite(`calendar/${dateKey}/${slotKey}/${id}`, 'PUT', entry);
+      emitNotification({ kind: 'meal_added', title, date: dateKey, slot: slotKey, targetAuthor: '', targetClientId: '' });
       closeModal();
       renderCalendar();
       toast('Añadido al calendario');
@@ -3192,6 +3298,7 @@
       data.inventory.cooked[id] = item;
       saveLocal();
       cloudWrite(`inventory/cooked/${id}`, 'PUT', item);
+      emitNotification({ kind: 'cooked_added', title: item.title, portions: item.portions, location: item.location, targetAuthor: '', targetClientId: '' });
       closeModal();
       renderInventory();
       toast('Guardado en Platos hechos');
@@ -3357,6 +3464,7 @@
       };
       data.calendar[dKey][slot][id] = entry;
       cloudWrite(`calendar/${dKey}/${slot}/${id}`, 'PUT', entry);
+      emitNotification({ kind: 'meal_added', title, date: dKey, slot, targetAuthor: '', targetClientId: '' });
 
       if (prepTask) {
         const tid = uid();
@@ -3630,6 +3738,7 @@
       data.recipes[id] = rec;
       saveLocal();
       cloudWrite(`recipes/${id}`, 'PUT', rec);
+      if (!editId) emitNotification({ kind: 'recipe_added', title: rec.title, targetAuthor: '', targetClientId: '' });
       closeModal();
       renderRecipes();
       renderInventory();
@@ -3714,7 +3823,15 @@
         </div>
       ` : ''}
 
-      ${perm === 'default' ? `
+      ${inHouse && isPushAvailable() ? `
+        <div class="settings-section">
+          <label class="switch-row" style="margin:0;">
+            <span><strong>🔔 Avisos en este móvil</strong><br><span class="settings-hint">Aunque la app esté cerrada: cambios de la familia y recordatorios de tareas.</span></span>
+            <input type="checkbox" id="cfgPush" ${cfg.pushOn && perm === 'granted' ? 'checked' : ''} />
+          </label>
+          ${perm === 'denied' ? '<div class="settings-hint">Los avisos están bloqueados en los ajustes del navegador o del móvil para esta app.</div>' : ''}
+        </div>
+      ` : perm === 'default' ? `
         <div class="settings-section">
           <button type="button" class="btn btn-soft btn-block" id="btnCfgNotif">🔔 Activar notificaciones del navegador</button>
         </div>
@@ -3736,6 +3853,14 @@
         } catch (e) {}
       };
     }
+
+    const pushChk = document.getElementById('cfgPush');
+    if (pushChk) pushChk.onchange = async () => {
+      pushChk.disabled = true;
+      if (pushChk.checked) pushChk.checked = await enablePush();
+      else { await disablePush(); toast('Avisos desactivados en este móvil'); }
+      pushChk.disabled = false;
+    };
 
     document.getElementById('cfgForm').onsubmit = (e) => {
       e.preventDefault();
