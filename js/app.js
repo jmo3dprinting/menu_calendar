@@ -142,7 +142,8 @@
     try { localStorage.setItem(NOTIF_META_KEY, JSON.stringify(notifMeta)); } catch (e) {}
   }
 
-  let cfg = { userName: 'Yo', houseCode: '' };
+  // casaId/casaNombre: casa activa. houseCode: código de la versión antigua (solo para la migración).
+  let cfg = { userName: 'Yo', casaId: '', casaNombre: '', houseCode: '', localOnly: false, pendingInvite: null };
   let data = {
     calendar: {},
     shopping: {},
@@ -354,9 +355,6 @@
     el.classList.add('show');
     clearTimeout(el._t);
     el._t = setTimeout(() => el.classList.remove('show'), duration);
-  }
-  function sanitizeHouse(code) {
-    return (code || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
   }
   function ensureStructure() {
     data.calendar = data.calendar || {};
@@ -752,9 +750,9 @@
   let currentUser = null;
 
   function isFirebaseAvailable() { return Boolean(fb); }
-  function cloudDataPath() { return `casas/${cfg.houseCode}`; }
-  function isCloudEnabled() { return Boolean(fb && currentUser && cfg.houseCode); }
-  function cloudLabel() { return cfg.houseCode; }
+  function cloudDataPath() { return `hogares/${cfg.casaId}/datos`; }
+  function isCloudEnabled() { return Boolean(fb && currentUser && cfg.casaId); }
+  function cloudLabel() { return cfg.casaNombre || 'Casa'; }
 
   function cloudRef(path = '') {
     return fb.db.ref(path ? `${cloudDataPath()}/${path}` : cloudDataPath());
@@ -825,7 +823,7 @@
     ref.on('value', cb, (err) => {
       console.warn('Lectura de la nube cancelada', err);
       setSyncUI('error', 'Sin permiso');
-      toast('La nube rechazó el acceso.');
+      onHouseAccessLost();
     });
     cloudListener = { ref, cb };
   }
@@ -893,8 +891,8 @@
     if (!cfg.userName || cfg.userName === 'Yo') cfg.userName = firstName(user.displayName);
     saveCfg();
     showWelcome(false);
-    connectCloud(true);
     renderAll();
+    startHouses();
   }
 
   function onSignedOut(wasSignedIn) {
@@ -902,7 +900,8 @@
     stopCloud();
     if (wasSignedIn) {
       // Al cerrar sesión no se dejan los datos de la familia en el móvil.
-      cfg.houseCode = '';
+      cfg.casaId = '';
+      cfg.casaNombre = '';
       cfg.userName = 'Yo';
       cfg.localOnly = false;
       saveCfg();
@@ -940,15 +939,268 @@
     });
   }
 
+  // ---------------- CASAS, MIEMBROS E INVITACIONES ----------------
+  const INVITE_DAYS = 7;
+
+  function parseInviteParam(value) {
+    const m = String(value || '').trim().match(/^([-\w]{10,40})\.([A-Za-z0-9]{16,40})$/);
+    return m ? { casa: m[1], codigo: m[2] } : null;
+  }
+
+  function parseInviteFromText(text) {
+    const t = String(text || '').trim();
+    try {
+      const u = new URL(t);
+      return parseInviteParam(u.searchParams.get('unirse'));
+    } catch (e) {
+      return parseInviteParam(t);
+    }
+  }
+
+  function randomCode(len = 20) {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    const bytes = new Uint8Array(len);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, b => chars[b % chars.length]).join('');
+  }
+
+  function houseRef(casaId, sub = '') {
+    return fb.db.ref(`hogares/${casaId}${sub ? '/' + sub : ''}`);
+  }
+  function myHousesRef(casaId = '') {
+    return fb.db.ref(`usuarios/${currentUser.uid}/hogares${casaId ? '/' + casaId : ''}`);
+  }
+
+  function hasMeaningfulLocalData() {
+    return ['calendar', 'shopping', 'recipes'].some(k => Object.keys(data[k] || {}).length > 0)
+      || Object.values(data.inventory || {}).some(v => Object.keys(v || {}).length > 0);
+  }
+
+  function myMemberRecord(rol, extra = {}) {
+    const rec = {
+      nombre: (cfg.userName || firstName(currentUser.displayName) || 'Yo').slice(0, 80),
+      rol,
+      desde: firebase.database.ServerValue.TIMESTAMP,
+      ...extra
+    };
+    if (currentUser.photoURL) rec.foto = currentUser.photoURL.slice(0, 600);
+    return rec;
+  }
+
+  async function loadMyHouses() {
+    const snap = await myHousesRef().once('value');
+    return snap.val() || {};
+  }
+
+  async function startHouses() {
+    if (!currentUser) return;
+    if (cfg.pendingInvite) {
+      const inv = cfg.pendingInvite;
+      cfg.pendingInvite = null;
+      saveCfg();
+      document.getElementById('welcomeSub').textContent = 'El menú, la compra y las tareas de casa, compartidos con tu familia.';
+      await joinHouse(inv);
+      return;
+    }
+    let houses = {};
+    try {
+      houses = await loadMyHouses();
+    } catch (e) {
+      // Sin conexión: si ya había casa, se sigue con ella (Firebase sincroniza al volver).
+      if (cfg.casaId) { connectCloud(false); return; }
+    }
+    if (cfg.casaId && houses[cfg.casaId]) {
+      activateHouse(cfg.casaId, houses[cfg.casaId].nombre, false);
+      return;
+    }
+    const ids = Object.keys(houses);
+    if (ids.length) {
+      activateHouse(ids[0], houses[ids[0]].nombre, true);
+      return;
+    }
+    cfg.casaId = '';
+    saveCfg();
+    setOnlineUI();
+    openHouseChooser();
+  }
+
+  function activateHouse(casaId, nombre, isSwitch) {
+    if (isSwitch || cfg.casaId !== casaId) {
+      data = emptyData();
+      saveLocal();
+      notifMeta = { readIds: {}, alertedIds: {}, dismissedIds: {} };
+      saveNotifMeta();
+    }
+    cfg.casaId = casaId;
+    cfg.casaNombre = nombre || 'Casa';
+    saveCfg();
+    renderAll();
+    connectCloud(false);
+    // Nombre actualizado de la casa
+    houseRef(casaId, 'info/nombre').once('value').then(s => {
+      if (s.val() && s.val() !== cfg.casaNombre && cfg.casaId === casaId) {
+        cfg.casaNombre = s.val();
+        saveCfg();
+        setOnlineUI();
+        myHousesRef(casaId).update({ nombre: s.val() }).catch(() => {});
+      }
+    }).catch(() => {});
+  }
+
+  async function createHouse(nombre, uploadLocal) {
+    const casaId = fb.db.ref('hogares').push().key;
+    const datos = uploadLocal ? JSON.parse(JSON.stringify(data)) : emptyData();
+    try {
+      await houseRef(casaId, `miembros/${currentUser.uid}`).set(myMemberRecord('admin'));
+      await houseRef(casaId, 'info').set({ nombre, creadoPor: currentUser.uid, creadoEn: firebase.database.ServerValue.TIMESTAMP });
+      await houseRef(casaId, 'datos').set(datos);
+      await myHousesRef(casaId).set({ nombre });
+    } catch (err) {
+      console.warn('No se pudo crear la casa', err);
+      toast('⚠️ No se pudo crear la casa. ¿Hay internet?', 4000);
+      return false;
+    }
+    data = datos;
+    ensureStructure();
+    cfg.casaId = casaId;
+    cfg.casaNombre = nombre;
+    saveCfg();
+    saveLocal();
+    renderAll();
+    connectCloud(false);
+    toast(`🏠 Casa "${nombre}" creada`);
+    return true;
+  }
+
+  async function joinHouse({ casa, codigo }) {
+    const memberRef = houseRef(casa, `miembros/${currentUser.uid}`);
+    let alreadyMember = false;
+    try { alreadyMember = (await memberRef.once('value')).exists(); } catch (e) { /* no es miembro: no puede leer */ }
+    if (!alreadyMember) {
+      try {
+        await memberRef.set(myMemberRecord('miembro', { invitacion: codigo }));
+      } catch (err) {
+        console.warn('Invitación rechazada', err);
+        toast('⚠️ El enlace de invitación ha caducado o no es válido. Pide uno nuevo.', 5000);
+        startHouses();
+        return false;
+      }
+    }
+    let nombre = 'Casa';
+    try { nombre = (await houseRef(casa, 'info/nombre').once('value')).val() || 'Casa'; } catch (e) {}
+    try { await myHousesRef(casa).set({ nombre }); } catch (e) {}
+    activateHouse(casa, nombre, true);
+    toast(alreadyMember ? `🏠 Ya eras de "${nombre}"` : `🏠 Te has unido a "${nombre}"`, 3500);
+    return true;
+  }
+
+  async function createInvite() {
+    const codigo = randomCode(20);
+    const caduca = Date.now() + INVITE_DAYS * 86400000;
+    await houseRef(cfg.casaId, `invitaciones/${codigo}`).set({ caduca, creadoPor: currentUser.uid });
+    return `${location.origin}${location.pathname}?unirse=${cfg.casaId}.${codigo}`;
+  }
+
+  async function leaveHouse() {
+    const casaId = cfg.casaId;
+    const nombre = cfg.casaNombre;
+    stopCloud();
+    try {
+      await houseRef(casaId, `miembros/${currentUser.uid}`).remove();
+      await myHousesRef(casaId).remove();
+    } catch (err) {
+      toast('⚠️ No se pudo salir de la casa. ¿Hay internet?');
+      connectCloud(false);
+      return;
+    }
+    cfg.casaId = '';
+    cfg.casaNombre = '';
+    saveCfg();
+    data = emptyData();
+    saveLocal();
+    renderAll();
+    toast(`Has salido de "${nombre}"`);
+    startHouses();
+  }
+
+  // Si la nube deja de dar acceso (p. ej. te han quitado de la casa).
+  function onHouseAccessLost() {
+    const casaId = cfg.casaId;
+    if (!casaId || !currentUser) return;
+    stopCloud();
+    myHousesRef(casaId).remove().catch(() => {});
+    toast(`Ya no tienes acceso a "${cfg.casaNombre || 'la casa'}"`, 4000);
+    cfg.casaId = '';
+    cfg.casaNombre = '';
+    saveCfg();
+    data = emptyData();
+    saveLocal();
+    renderAll();
+    startHouses();
+  }
+
+  function openHouseChooser(skipHistory = false) {
+    const canUpload = hasMeaningfulLocalData();
+    openModal(`
+      <div class="modal-head">
+        <h2>🏠 Tu casa</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <p class="settings-hint" style="margin-top:0;">Todo lo que guardes en una casa lo ven solo sus miembros.</p>
+      <form id="houseCreateForm">
+        <h3 style="margin:10px 0 6px; font-size:0.95rem;">Crear una casa nueva</h3>
+        <input type="text" id="houseName" maxlength="60" required placeholder="Ej. Casa García" />
+        ${canUpload ? `
+          <label class="switch-row" style="margin-top:10px; font-weight:600;">
+            <span style="font-size:0.85rem;">Subir lo que ya hay en este móvil (recetas, calendario, compra...)</span>
+            <input type="checkbox" id="houseUpload" checked />
+          </label>` : ''}
+        <button type="submit" class="btn btn-primary btn-block" style="margin-top:10px;">Crear casa</button>
+      </form>
+      <div class="settings-section">
+        <h3>Unirme a una casa</h3>
+        <p class="settings-hint" style="margin-top:0;">Abre el enlace de invitación que te han mandado, o pégalo aquí:</p>
+        <form id="houseJoinForm" class="row-gap" style="margin-top:6px;">
+          <input type="text" id="houseInviteText" placeholder="Pega aquí el enlace" required />
+          <button type="submit" class="btn btn-soft btn-sm" style="white-space:nowrap;">Unirme</button>
+        </form>
+      </div>
+    `, { skipHistory, onRestore: () => openHouseChooser(true) });
+
+    document.getElementById('houseCreateForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const nombre = document.getElementById('houseName').value.trim().slice(0, 60);
+      if (!nombre) return;
+      const upload = Boolean(document.getElementById('houseUpload')?.checked);
+      e.submitter && (e.submitter.disabled = true);
+      if (await createHouse(nombre, upload)) closeModal();
+      else if (e.submitter) e.submitter.disabled = false;
+    };
+    document.getElementById('houseJoinForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const inv = parseInviteFromText(document.getElementById('houseInviteText').value);
+      if (!inv) { toast('Ese enlace no parece una invitación de Nuestra Cocina'); return; }
+      closeModal();
+      await joinHouse(inv);
+    };
+  }
+
   function initData() {
     const params = new URLSearchParams(location.search);
     const savedCfg = localStorage.getItem(CFG_KEY);
     if (savedCfg) { try { cfg = Object.assign(cfg, JSON.parse(savedCfg)); } catch (e) {} }
-    if (params.get('casa')) {
-      cfg.houseCode = sanitizeHouse(params.get('casa'));
+    // Enlace de invitación: ?unirse=<casa>.<código>. Se guarda hasta haber iniciado sesión.
+    const invite = parseInviteParam(params.get('unirse'));
+    if (invite) {
+      cfg.pendingInvite = invite;
+      cfg.localOnly = false;
       saveCfg();
       history.replaceState({}, '', location.pathname);
-      toast(`🏠 Conectado a "${cfg.houseCode}"`);
+    } else if (params.get('casa') || params.get('db')) {
+      history.replaceState({}, '', location.pathname);
+    }
+    if (cfg.pendingInvite) {
+      document.getElementById('welcomeSub').textContent = '🏠 Te han invitado a una casa. Entra con tu cuenta de Google para unirte.';
     }
 
     const saved = localStorage.getItem(LOCAL_KEY);
@@ -3422,47 +3674,49 @@
   }
 
   function openSettingsModal(skipHistory = false) {
-    const shareLink = isCloudEnabled()
-      ? `${location.origin}${location.pathname}?casa=${encodeURIComponent(cfg.houseCode)}`
-      : '';
     const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+    const inHouse = Boolean(currentUser && cfg.casaId);
 
     openModal(`
       <div class="modal-head">
-        <h2>⚙️ Familia y Sincronización</h2>
+        <h2>⚙️ Familia</h2>
         <button class="close-x" data-close-modal>✕</button>
       </div>
       ${accountBoxHtml()}
+
       <form id="cfgForm">
-        <label>Tu nombre (aparecerá en lo que añadas)</label>
-        <input type="text" id="cfgName" value="${esc(cfg.userName)}" required placeholder="Ej. Laura" />
-
-        ${isFirebaseAvailable() ? '' : `
-          <div style="font-size:0.78rem; color:var(--muted); margin-top:8px;">
-            ☁️ La nube no está disponible ahora (sin internet o sin configurar). La app funciona en este móvil.
-          </div>`}
-
-        <label>Código de Casa (el mismo para toda la familia)</label>
-        <input type="text" id="cfgHouse" value="${esc(cfg.houseCode)}" placeholder="Ej. casa-garcia-9482" />
-
-        <div class="row-gap" style="margin-top:14px;">
-          <button type="submit" class="btn btn-primary" style="flex:1;">Guardar y conectar</button>
-          ${isCloudEnabled() ? `<button type="button" class="btn btn-ghost" id="btnDisconnect">Modo local</button>` : ''}
+        <label style="margin-top:0;">Tu nombre (aparecerá en lo que añadas)</label>
+        <div class="row-gap">
+          <input type="text" id="cfgName" value="${esc(cfg.userName)}" maxlength="40" required placeholder="Ej. Laura" />
+          <button type="submit" class="btn btn-soft btn-sm" style="white-space:nowrap;">Guardar</button>
         </div>
       </form>
 
-      ${perm === 'default' ? `
-        <div style="margin-top:12px;">
-          <button type="button" class="btn btn-soft btn-block" id="btnCfgNotif">🔔 Activar notificaciones del navegador</button>
+      ${isFirebaseAvailable() ? '' : `
+        <div class="settings-hint">☁️ La nube no está disponible ahora (sin internet o sin configurar). La app funciona en este móvil.</div>`}
+
+      ${currentUser ? `
+        <div class="settings-section">
+          <h3>🏠 ${inHouse ? esc(cfg.casaNombre || 'Casa') : 'Sin casa'}</h3>
+          ${inHouse ? `
+            <div id="houseMembers"><div class="settings-hint">Cargando miembros...</div></div>
+            <button type="button" class="btn btn-primary btn-block" id="btnInvite" style="margin-top:10px;">📲 Invitar a la familia</button>
+            <div class="settings-hint">El enlace sirve para varias personas durante ${INVITE_DAYS} días. Puedes anularlo antes.</div>
+            <div id="houseInvites"></div>
+            <div id="houseSwitch"></div>
+            <div class="row-gap" style="margin-top:12px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-ghost btn-sm" id="btnOtherHouse">➕ Otra casa</button>
+              <button type="button" class="btn btn-danger btn-sm" id="btnLeaveHouse">Salir de esta casa</button>
+            </div>
+          ` : `
+            <button type="button" class="btn btn-primary btn-block" id="btnOtherHouse">Crear o unirme a una casa</button>
+          `}
         </div>
       ` : ''}
 
-      ${shareLink ? `
-        <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
-          <button class="btn btn-soft btn-block" id="btnCopyInvite">📲 Copiar enlace de invitación para la familia</button>
-          <div style="font-size:0.76rem; color:var(--muted); margin-top:5px;">
-            Manda este enlace por WhatsApp a los de casa. Al abrirlo se conectarán automáticamente.
-          </div>
+      ${perm === 'default' ? `
+        <div class="settings-section">
+          <button type="button" class="btn btn-soft btn-block" id="btnCfgNotif">🔔 Activar notificaciones del navegador</button>
         </div>
       ` : ''}
     `, {
@@ -3483,33 +3737,125 @@
       };
     }
 
-    document.getElementById('cfgForm').onsubmit = async (e) => {
+    document.getElementById('cfgForm').onsubmit = (e) => {
       e.preventDefault();
-      cfg.userName = document.getElementById('cfgName').value.trim() || 'Yo';
-      cfg.houseCode = sanitizeHouse(document.getElementById('cfgHouse').value);
+      cfg.userName = document.getElementById('cfgName').value.trim().slice(0, 40) || 'Yo';
       saveCfg();
-      closeModal();
-      await connectCloud(true);
-      toast(isCloudEnabled() ? 'Sincronización activada' : 'Nombre guardado');
+      if (inHouse) houseRef(cfg.casaId, `miembros/${currentUser.uid}/nombre`).set(cfg.userName).catch(() => {});
+      toast('Nombre guardado');
     };
 
-    const btnDis = document.getElementById('btnDisconnect');
-    if (btnDis) btnDis.onclick = () => {
-      cfg.houseCode = '';
-      saveCfg();
-      connectCloud(false);
+    const btnOther = document.getElementById('btnOtherHouse');
+    if (btnOther) btnOther.onclick = () => openHouseChooser();
+
+    if (!inHouse) return;
+
+    document.getElementById('btnLeaveHouse').onclick = async () => {
+      if (!confirm(`¿Salir de "${cfg.casaNombre}"? Dejarás de ver sus datos en este móvil. Para volver necesitarás una invitación nueva.`)) return;
       closeModal();
-      toast('Cambiado a modo local');
+      await leaveHouse();
     };
 
-    const btnCopy = document.getElementById('btnCopyInvite');
-    if (btnCopy) btnCopy.onclick = async () => {
+    document.getElementById('btnInvite').onclick = async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      let link;
       try {
-        await navigator.clipboard.writeText(shareLink);
-        toast('¡Enlace copiado! Pégalo en WhatsApp');
-      } catch (e) {
-        prompt('Copia este enlace:', shareLink);
+        link = await createInvite();
+      } catch (err) {
+        toast('⚠️ No se pudo crear la invitación. ¿Hay internet?');
+        btn.disabled = false;
+        return;
       }
+      btn.disabled = false;
+      const text = `Únete a "${cfg.casaNombre}" en Nuestra Cocina: ${link}`;
+      if (navigator.share) {
+        try { await navigator.share({ title: 'Nuestra Cocina', text }); } catch (err) {}
+      } else {
+        try { await navigator.clipboard.writeText(link); toast('¡Enlace copiado! Pégalo en WhatsApp'); }
+        catch (err) { prompt('Copia este enlace:', link); }
+      }
+      loadHouseDetails();
+    };
+
+    loadHouseDetails();
+  }
+
+  async function loadHouseDetails() {
+    const casaId = cfg.casaId;
+    const membersEl = document.getElementById('houseMembers');
+    if (!membersEl || !casaId) return;
+    let members = {}, invites = {}, houses = {};
+    try {
+      [members, invites, houses] = await Promise.all([
+        houseRef(casaId, 'miembros').once('value').then(s => s.val() || {}),
+        houseRef(casaId, 'invitaciones').once('value').then(s => s.val() || {}),
+        loadMyHouses()
+      ]);
+    } catch (e) {
+      membersEl.innerHTML = '<div class="settings-hint">No se pudieron cargar los miembros (¿sin internet?).</div>';
+      return;
+    }
+    if (!document.getElementById('houseMembers')) return;
+    const amAdmin = members[currentUser.uid]?.rol === 'admin';
+
+    membersEl.innerHTML = Object.entries(members)
+      .sort((a, b) => (a[1].desde || 0) - (b[1].desde || 0))
+      .map(([mUid, m]) => `
+        <div class="member-row">
+          ${avatarHtml(m.nombre, m.foto)}
+          <span class="member-name">${esc(m.nombre)}${mUid === currentUser.uid ? ' <span class="member-tag">(tú)</span>' : ''}</span>
+          ${m.rol === 'admin' ? '<span class="member-tag">Admin</span>' : ''}
+          ${amAdmin && mUid !== currentUser.uid ? `<button type="button" class="btn btn-ghost btn-xs" data-expel="${esc(mUid)}" data-name="${esc(m.nombre)}">Quitar</button>` : ''}
+        </div>`).join('');
+
+    membersEl.querySelectorAll('[data-expel]').forEach(btn => {
+      btn.onclick = async () => {
+        if (!confirm(`¿Quitar a ${btn.dataset.name} de la casa? Dejará de ver y cambiar sus datos.`)) return;
+        try { await houseRef(casaId, `miembros/${btn.dataset.expel}`).remove(); toast(`${btn.dataset.name} ya no es de la casa`); }
+        catch (e) { toast('⚠️ No se pudo quitar. Solo un admin puede hacerlo.'); }
+        loadHouseDetails();
+      };
+    });
+
+    const now = Date.now();
+    const active = Object.entries(invites).filter(([, inv]) => inv.caduca > now);
+    const invitesEl = document.getElementById('houseInvites');
+    invitesEl.innerHTML = active.length ? `
+      <div style="margin-top:8px;">
+        ${active.map(([code, inv]) => `
+          <div class="member-row">
+            <span class="member-name" style="font-size:0.8rem;">🔗 Invitación válida hasta el ${esc(new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(inv.caduca)))}</span>
+            <button type="button" class="btn btn-ghost btn-xs" data-revoke="${esc(code)}">Anular</button>
+          </div>`).join('')}
+      </div>` : '';
+    invitesEl.querySelectorAll('[data-revoke]').forEach(btn => {
+      btn.onclick = async () => {
+        try { await houseRef(casaId, `invitaciones/${btn.dataset.revoke}`).remove(); toast('Invitación anulada'); }
+        catch (e) { toast('⚠️ No se pudo anular'); }
+        loadHouseDetails();
+      };
+    });
+    // Limpieza de invitaciones caducadas
+    Object.entries(invites).filter(([, inv]) => !(inv.caduca > now)).forEach(([code]) => {
+      houseRef(casaId, `invitaciones/${code}`).remove().catch(() => {});
+    });
+
+    const otherIds = Object.keys(houses).filter(id => id !== casaId);
+    const switchEl = document.getElementById('houseSwitch');
+    switchEl.innerHTML = otherIds.length ? `
+      <label>Cambiar de casa</label>
+      <select id="houseSelect">
+        <option value="${esc(casaId)}" selected>${esc(cfg.casaNombre)}</option>
+        ${otherIds.map(id => `<option value="${esc(id)}">${esc(houses[id].nombre || 'Casa')}</option>`).join('')}
+      </select>` : '';
+    const sel = document.getElementById('houseSelect');
+    if (sel) sel.onchange = () => {
+      const id = sel.value;
+      if (id === casaId) return;
+      closeModal();
+      activateHouse(id, houses[id].nombre, true);
+      toast(`🏠 Ahora estás en "${houses[id].nombre || 'Casa'}"`);
     };
   }
 
