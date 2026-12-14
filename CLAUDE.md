@@ -1,0 +1,101 @@
+# Nuestra Cocina · instrucciones para Claude
+
+## Cómo hablar con el dueño del proyecto
+
+- Escribe **siempre en castellano**.
+- El dueño **no sabe HTML/CSS/JavaScript** y es **principiante en Git y GitHub**.
+  - Explica los cambios por lo que **se ve o se nota en la app**, no por el código.
+  - Si usas una palabra técnica (rama, commit, pull request, merge, push...), explícala en una frase la primera vez.
+  - Da instrucciones en **pasos numerados** y di qué hace cada comando antes de lanzarlo.
+  - Cuando haya que probar algo, di exactamente qué pulsar y qué debería verse.
+- **Pide confirmación** antes de cualquier acción que salga del ordenador o sea difícil de deshacer:
+  `git push`, crear/cerrar issues, crear o fusionar pull requests, borrar ramas, cambiar reglas de Firebase.
+- Objetivo a largo plazo: **publicar la app en Google Play**. Ver [docs/HOJA_DE_RUTA.md](docs/HOJA_DE_RUTA.md).
+
+## Qué es la app
+
+"Nuestra Cocina" es un planificador familiar para el móvil:
+
+- **Calendario** (vista día / semana / mes) con franjas: desayuno, comida, cena y tareas/recordatorios.
+- **Compra**: lista agrupada por pasillos, con autocategorización por palabras clave (`AISLE_RULES`).
+- **Inventario**: platos cocinados, despensa y "qué puedo cocinar".
+- **Recetas**: con etiquetas, ingredientes, pasos y foto.
+- **Notificaciones** entre miembros de la familia (quién ha añadido o cambiado algo).
+
+## Estructura de archivos
+
+No hay compilación ni `npm`: son archivos estáticos que el navegador abre tal cual.
+
+| Archivo | Qué contiene |
+|---|---|
+| `index.html` | La estructura de las pantallas (HTML). |
+| `css/styles.css` | Todo el aspecto visual (colores, tamaños...). Variables de color en `:root`. |
+| `js/app.js` | Toda la lógica, dentro de una única función `(() => { ... })()`. |
+| `manifest.webmanifest` | Datos para instalar la app (nombre, colores, iconos). Necesario para Play Store. |
+| `icons/` | Iconos de la app. `icon.svg` es el original; los PNG se generan a partir de él. |
+| `docs/` | Documentación (hoja de ruta, etc.). |
+| `.claude/skills/` | Skills del proyecto: `/crear-issue`, `/trabajar-issue`, `/cerrar-issue`. |
+
+Si cambias el logo, cambia **a la vez** `APP_LOGO_SVG` en `js/app.js` y `icons/icon.svg` / `icons/icon-maskable.svg`, y vuelve a generar los PNG.
+
+### Datos y sincronización (estado actual)
+
+- Todo el estado vive en el objeto `data` de `js/app.js`:
+  `calendar/{AAAA-MM-DD}/{desayuno|comida|cena|tareas}/{id}`, `shopping/{id}`, `recipes/{id}`,
+  `inventory/{cooked|pantry|cookable}/{id}`, `notifications/{id}`.
+- Se guarda en `localStorage` (claves `nuestra_cocina_*_v1`) y, si hay nube configurada, en
+  **Firebase Realtime Database** bajo `casas/{codigoCasa}` usando la API REST (`fetch`) y
+  `EventSource` para recibir cambios en vivo.
+- **No hay inicio de sesión**: cualquiera que conozca la URL de la base de datos puede leer o borrar datos.
+  Arreglar esto es prioritario antes de que la use más gente (ver hoja de ruta).
+- Las fotos de recetas se guardan como texto (JPEG en base64, máx. 480 px) dentro de la propia receta.
+- Los **datos de conexión web** de Firebase (`apiKey`, `authDomain`, `databaseURL`, `projectId`, `appId`, `messagingSenderId`,
+  clave VAPID pública) **sí** se pueden subir: Firebase los diseña para ir dentro de la app y lo que protege los datos son las reglas.
+- **Nunca** subas al repositorio claves privadas, cuentas de servicio (`*.json` de Google Cloud), tokens de Cloudflare
+  ni ningún otro secreto: van en los secretos de GitHub o de Cloudflare, y los pega el dueño, no Claude.
+
+### Plan de seguridad y avisos (decidido el 2026-12-14)
+
+- Inicio de sesión **solo con cuenta de Google** (Firebase Authentication). Firebase sigue en el plan gratuito (Spark).
+- Avisos con la app cerrada mediante **Firebase Cloud Messaging**, enviados por un programa en **Cloudflare Workers** (gratis),
+  no con Cloud Functions (exigiría el plan Blaze).
+- Avisos: cambios de la familia y recordatorios de tareas a su hora (tarea programada del Worker cada minuto).
+- La app se publica en GitHub Pages: `https://jmo3dprinting.github.io/menu_calendar/`.
+
+## Cómo probar la app
+
+1. Arranca un servidor local en la carpeta del proyecto (los iconos y el manifest no cargan abriendo el archivo con doble clic).
+2. Abre `http://localhost:<puerto>/` en el navegador integrado.
+3. Revisa la consola por si hay errores y prueba en tamaño móvil (`resize_window` → `mobile`): la app se usa sobre todo en el móvil.
+4. Prueba las 4 pestañas y la acción concreta que se haya cambiado.
+
+## Flujo de trabajo con Git y GitHub
+
+- `main`: la versión "buena", la que usa la familia.
+- `develop`: donde se juntan los cambios antes de pasarlos a `main`.
+- Cada issue se trabaja en su propia rama `issue-<número>-<resumen-corto>`, creada desde `develop`.
+- Al terminar: pull request de la rama de la issue → `develop`. Cuando `develop` esté probada, pull request `develop` → `main`.
+- Las pull requests a `develop` **no cierran la issue solas** (GitHub solo lo hace al fusionar en la rama principal), así que `/cerrar-issue` la cierra a mano con un comentario.
+
+Skills del proyecto (escríbelas en el chat):
+
+1. `/crear-issue <idea>` → redacta la issue, la revisas y se crea en GitHub.
+2. `/trabajar-issue <número>` → crea la rama, propone un plan y, si lo apruebas, lo desarrolla.
+3. `/cerrar-issue <número>` → revisa que esté todo, propone los commits, crea la pull request y cierra la issue.
+
+### Mensajes de commit
+
+Formato *Conventional Commits* con la descripción en castellano y el número de issue al final:
+
+```
+feat: añadir vista de mes al calendario (#12)
+fix: la lista de la compra no se ordenaba por pasillo (#15)
+```
+
+Tipos: `feat` (algo nuevo), `fix` (arreglo), `style` (solo aspecto), `refactor` (reorganizar código sin cambiar lo que hace),
+`docs` (documentación), `chore` (mantenimiento: iconos, configuración...).
+
+## Herramientas necesarias en este ordenador
+
+- **Git** y **GitHub CLI (`gh`)** en el PATH. Si `git` o `gh` no se encuentran, pide al dueño que los instale con:
+  `winget install --id Git.Git -e` y `winget install --id GitHub.cli -e`, que cierre y abra la app, y que ejecute `gh auth login`.

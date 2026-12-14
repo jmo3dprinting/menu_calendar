@@ -1,0 +1,22 @@
+# Sistema operativo y editores
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+
+# Ajustes locales de Claude Code (los de .claude/skills sí se suben)
+.claude/settings.local.json
+
+# Secretos: nunca subir claves ni cuentas de servicio
+.env
+.env.*
+*-service-account*.json
+serviceAccount*.json
+
+# Herramientas que se usarán más adelante (Firebase, Android)
+.firebase/
+firebase-debug.log
+node_modules/
+*.keystore
+*.jks
