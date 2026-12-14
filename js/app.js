@@ -1497,6 +1497,7 @@
 
         const dayCard = document.createElement('div');
         dayCard.className = 'card week-day-card';
+        dayCard.dataset.dayKey = key;
         if (key === todayKey) dayCard.style.borderColor = 'var(--primary)';
 
         dayCard.innerHTML = `
@@ -1610,7 +1611,24 @@
     state.monthOffset = 0;
     state.selectedDate = toDateKey(new Date());
     renderCalendar();
+    if (state.calMode === 'week') {
+      scrollWeekToDate(state.selectedDate);
+      requestAnimationFrame(() => scrollWeekToDate(state.selectedDate));
+    }
   };
+
+  // Desplaza la vista semana para que la tarjeta del día indicado quede centrada.
+  function scrollWeekToDate(key) {
+    const wg = document.getElementById('weekGrid');
+    if (!wg) return;
+    const card = wg.querySelector(`[data-day-key="${key}"]`);
+    if (!card) return;
+    const max = Math.max(0, wg.scrollWidth - wg.clientWidth);
+    const cardRect = card.getBoundingClientRect();
+    const gridRect = wg.getBoundingClientRect();
+    const target = wg.scrollLeft + (cardRect.left - gridRect.left) - (wg.clientWidth - cardRect.width) / 2;
+    wg.scrollLeft = Math.min(max, Math.max(0, target));
+  }
 
   document.getElementById('btnShareWeek').onclick = async () => {
     const mon = getMonday(new Date(), state.weekOffset);
