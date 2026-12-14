@@ -1,0 +1,112 @@
+/* Nuestra Cocina · service worker
+ *
+ * - Guarda una copia de la app en el móvil para que abra sin internet.
+ * - Estrategia "primero la red": con internet siempre se usa la versión publicada más reciente
+ *   (no hay que cambiar ningún número de versión al publicar); sin internet, la copia guardada.
+ * - Muestra los avisos y, al pulsarlos, abre o enfoca la app.
+ */
+
+const CACHE = 'nuestra-cocina-app-v1';
+const NETWORK_TIMEOUT_MS = 4000;
+
+const APP_FILES = [
+  './',
+  'index.html',
+  'css/styles.css',
+  'js/app.js',
+  'manifest.webmanifest',
+  'icons/icon.svg',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'icons/icon-maskable-512.png',
+  'icons/apple-touch-icon.png'
+];
+
+// Otros sitios cuyos archivos no cambian nunca (llevan la versión en la dirección): se guardan una vez.
+const IMMUTABLE_HOSTS = ['www.gstatic.com'];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE)
+      .then(cache => cache.addAll(APP_FILES.map(f => new Request(f, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+function fetchWithTimeout(request, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), ms);
+    fetch(request).then(
+      res => { clearTimeout(timer); resolve(res); },
+      err => { clearTimeout(timer); reject(err); }
+    );
+  });
+}
+
+async function networkFirst(request) {
+  const cache = await caches.open(CACHE);
+  try {
+    const res = await fetchWithTimeout(request, NETWORK_TIMEOUT_MS);
+    if (res && res.ok) cache.put(request, res.clone());
+    return res;
+  } catch (err) {
+    const cached = await cache.match(request, { ignoreSearch: request.mode === 'navigate' });
+    if (cached) return cached;
+    if (request.mode === 'navigate') {
+      const shell = await cache.match('index.html');
+      if (shell) return shell;
+    }
+    throw err;
+  }
+}
+
+async function cacheFirst(request) {
+  const cache = await caches.open(CACHE);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+  const res = await fetch(request);
+  if (res && (res.ok || res.type === 'opaque')) cache.put(request, res.clone());
+  return res;
+}
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+
+  if (url.origin === self.location.origin) {
+    // El propio service worker lo gestiona el navegador.
+    if (url.pathname.endsWith('/sw.js')) return;
+    event.respondWith(networkFirst(request));
+  } else if (IMMUTABLE_HOSTS.includes(url.hostname)) {
+    event.respondWith(cacheFirst(request));
+  }
+  // El resto (Firebase, Google...) va directo a internet, sin tocarlo.
+});
+
+// Avisos: al pulsar uno, enfocar la app si ya está abierta o abrirla.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL((event.notification.data && event.notification.data.url) || './', self.registration.scope).href;
+  event.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of all) {
+      if (client.url.startsWith(self.registration.scope) && 'focus' in client) {
+        await client.focus();
+        if (target !== self.registration.scope && 'navigate' in client) {
+          try { await client.navigate(target); } catch (e) {}
+        }
+        return;
+      }
+    }
+    if (self.clients.openWindow) await self.clients.openWindow(target);
+  })());
+});

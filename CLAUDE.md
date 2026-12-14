@@ -31,6 +31,7 @@ No hay compilación ni `npm`: son archivos estáticos que el navegador abre tal 
 | `index.html` | La estructura de las pantallas (HTML). |
 | `css/styles.css` | Todo el aspecto visual (colores, tamaños...). Variables de color en `:root`. |
 | `js/app.js` | Toda la lógica, dentro de una única función `(() => { ... })()`. |
+| `sw.js` | Service worker: guarda la app en el móvil (abre sin internet; con internet usa siempre lo último publicado) y gestiona los avisos. |
 | `manifest.webmanifest` | Datos para instalar la app (nombre, colores, iconos). Necesario para Play Store. |
 | `icons/` | Iconos de la app. `icon.svg` es el original; los PNG se generan a partir de él. |
 | `docs/` | Documentación (hoja de ruta, etc.). |
@@ -60,7 +61,8 @@ Si cambias el logo, cambia **a la vez** `APP_LOGO_SVG` en `js/app.js` y `icons/i
 - Avisos con la app cerrada mediante **Firebase Cloud Messaging**, enviados por un programa en **Cloudflare Workers** (gratis),
   no con Cloud Functions (exigiría el plan Blaze).
 - Avisos: cambios de la familia y recordatorios de tareas a su hora (tarea programada del Worker cada minuto).
-- La app se publica en GitHub Pages: `https://jmo3dprinting.github.io/menu_calendar/`.
+- La app se publica en GitHub Pages **desde la rama `main`**: `https://jmo3dprinting.github.io/menu_calendar/`.
+  Lo que se fusiona en `develop` no llega a la familia hasta que pasa a `main`.
 
 ## Cómo probar la app
 
