@@ -64,16 +64,16 @@ Es la «llave» con la que el programa de avisos puede leer quién es de cada ca
 
 1. Crea una cuenta gratuita en [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up).
 2. Menú izquierdo → **Workers & Pages**. Si te pide elegir un **subdominio** `*.workers.dev`, elige uno (p. ej. tu nombre).
-3. En esa misma página, a la derecha, copia el **Account ID** (no es secreto).
+3. En esa misma página, a la derecha, copia el **Account ID** (no es secreto) y pégalo en el chat:
+   Claude lo pone en `worker/wrangler.toml` (`account_id`).
 4. Arriba a la derecha → tu perfil → **My Profile → API Tokens → Create Token**.
    Usa la plantilla **Edit Cloudflare Workers** → **Continue to summary → Create Token** y copia el token (🔐 secreto).
 
-### B4. Guardar los datos de Cloudflare en GitHub (🔐)
+### B4. Guardar el token de Cloudflare en GitHub (🔐)
 
 1. Abre [github.com/jmo3dprinting/menu_calendar/settings/secrets/actions](https://github.com/jmo3dprinting/menu_calendar/settings/secrets/actions).
 2. **New repository secret** → Name: `CLOUDFLARE_API_TOKEN` → Secret: el token de B3.4 → **Add secret**.
-3. **New repository secret** → Name: `CLOUDFLARE_ACCOUNT_ID` → Secret: el Account ID de B3.3 → **Add secret**.
-4. Dile a Claude que ya están: publicará el programa de avisos desde GitHub.
+3. Dile a Claude que ya está: publicará el programa de avisos desde GitHub.
 
 ### B5. Darle la llave al programa de avisos (🔐)
 
@@ -83,7 +83,8 @@ Cuando Claude te diga que el programa ya está publicado:
 2. Type: **Secret**. Variable name: `FIREBASE_SERVICE_ACCOUNT`.
 3. Value: abre el archivo `.json` de B2 con el Bloc de notas, **selecciona todo, copia y pega**.
 4. Pulsa **Deploy** (o **Save**).
-5. Copia la dirección del programa (aparece arriba, acaba en `.workers.dev`) y **pégala en el chat**.
+5. La dirección del programa es `https://nuestra-cocina-avisos.<tu subdominio>.workers.dev`; va en `NC_AVISOS_URL`
+   (`js/firebase-config.js`).
 
 ---
 
