@@ -7,13 +7,13 @@
  * Si se dejan vacíos, la app funciona solo en modo local (sin nube).
  */
 window.NC_FIREBASE_CONFIG = {
-  apiKey: '',
-  authDomain: '',
-  databaseURL: '',
-  projectId: '',
-  storageBucket: '',
-  messagingSenderId: '',
-  appId: ''
+  apiKey: 'AIzaSyAvfIBJLYVvMTr78sSF-PIe2NsANuiA6Xc',
+  authDomain: 'casita-petirrojo.firebaseapp.com',
+  databaseURL: 'https://casita-petirrojo-default-rtdb.europe-west1.firebasedatabase.app',
+  projectId: 'casita-petirrojo',
+  storageBucket: 'casita-petirrojo.firebasestorage.app',
+  messagingSenderId: '913848432842',
+  appId: '1:913848432842:web:f8a450205d23289c07dc33'
 };
 
 // Clave pública de avisos (Firebase → Configuración del proyecto → Cloud Messaging → Certificados push web).
