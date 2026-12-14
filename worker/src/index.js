@@ -200,7 +200,7 @@ function minuteKey(date) {
 async function runReminders(env) {
   const now = new Date();
   const nowKey = minuteKey(now);
-  const staleKey = minuteKey(new Date(now.getTime() - 30 * 60000)); // mÃ¡s de 30 min de retraso: no se avisa
+  const staleKey = minuteKey(new Date(now.getTime() - 30 * 60000)); // más de 30 min de retraso: no se avisa
   const q = `orderBy=${encodeURIComponent('"$key"')}&endAt=${encodeURIComponent(`"${nowKey}"`)}&limitToFirst=10`;
   const token = await getAccessToken(env);
   const res = await fetch(`${env.FIREBASE_DB_URL.replace(/\/+$/, '')}/recordatorios.json?${q}`, {
@@ -220,8 +220,8 @@ async function runReminders(env) {
               db(env, `hogares/${r.casa}/info/nombre`)
             ]);
             await sendToUsers(env, Object.keys(miembros || {}), {
-              title: `â° Recordatorio Â· ${cleanText(nombre || 'Casa', 60)}`,
-              body: `${cleanText(task.text, 200)}${task.time ? ' Â· ' + task.time : ''}`,
+              title: `⏰ Recordatorio · ${cleanText(nombre || 'Casa', 60)}`,
+              body: `${cleanText(task.text, 200)}${task.time ? ' · ' + task.time : ''}`,
               tag: `rec-${r.tarea}`,
               url: './'
             });
