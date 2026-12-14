@@ -864,7 +864,10 @@
     if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return '';
     if (code === 'auth/network-request-failed') return 'No hay conexión a internet. Inténtalo de nuevo.';
     if (code === 'auth/unauthorized-domain') return 'Esta dirección no está autorizada en Firebase (Authentication → Dominios autorizados).';
-    if (code === 'auth/operation-not-allowed') return 'El inicio de sesión con Google no está activado en Firebase.';
+    if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found' ||
+        /CONFIGURATION_NOT_FOUND/.test((err && err.message) || '')) {
+      return 'El inicio de sesión con Google no está activado en Firebase (Authentication → Sign-in method).';
+    }
     return 'No se pudo entrar con Google. Inténtalo de nuevo.';
   }
 
@@ -879,6 +882,7 @@
       if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment')) {
         try { await fb.auth.signInWithRedirect(provider); return; } catch (e) { err = e; }
       }
+      console.warn('No se pudo entrar con Google', err && err.code, err);
       const msg = authErrorText(err);
       if (msg) {
         welcomeErrorEl.textContent = msg;
