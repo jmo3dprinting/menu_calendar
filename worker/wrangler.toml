@@ -2,6 +2,8 @@
 # Los valores de [vars] no son secretos. El secreto FIREBASE_SERVICE_ACCOUNT
 # se guarda a mano en el panel de Cloudflare (Settings → Variables and Secrets), nunca aquí.
 name = "nuestra-cocina-avisos"
+# Cuenta de Cloudflare del dueño (no es secreto: solo dice qué cuenta es).
+account_id = "505cc46aa2063f613093e5d09da12b6b"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
