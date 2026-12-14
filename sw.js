@@ -14,6 +14,7 @@ const APP_FILES = [
   'index.html',
   'css/styles.css',
   'js/app.js',
+  'js/firebase-config.js',
   'manifest.webmanifest',
   'icons/icon.svg',
   'icons/icon-192.png',

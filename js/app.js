@@ -142,7 +142,7 @@
     try { localStorage.setItem(NOTIF_META_KEY, JSON.stringify(notifMeta)); } catch (e) {}
   }
 
-  let cfg = { userName: 'Yo', dbUrl: '', houseCode: '' };
+  let cfg = { userName: 'Yo', houseCode: '' };
   let data = {
     calendar: {},
     shopping: {},
@@ -164,7 +164,6 @@
   };
 
   const appBootTime = Date.now();
-  let sse = null;
   let undoState = null;
   let shopCatManualOverride = false;
   let suppressNextClickUntil = 0;
@@ -355,12 +354,6 @@
     el.classList.add('show');
     clearTimeout(el._t);
     el._t = setTimeout(() => el.classList.remove('show'), duration);
-  }
-  function sanitizeDbUrl(url) {
-    let u = (url || '').trim();
-    const match = u.match(/databaseURL["']?\s*:\s*["']([^"']+)["']/i);
-    if (match) u = match[1];
-    return u.replace(/\/+$/, '');
   }
   function sanitizeHouse(code) {
     return (code || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
@@ -732,100 +725,114 @@
   // ---------------- PERSISTENCIA + FIREBASE ----------------
   function saveLocal() { try { localStorage.setItem(LOCAL_KEY, JSON.stringify(data)); } catch (e) {} }
   function saveCfg() { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); }
-  function isCloudEnabled() { return Boolean(cfg.dbUrl && cfg.houseCode); }
   function setSyncUI(status, text) {
     const dot = document.getElementById('syncDot');
     const lbl = document.getElementById('syncText');
     dot.className = 'dot' + (status === 'online' ? ' online' : status === 'error' ? ' error' : '');
     lbl.textContent = text;
   }
-  function cloudBaseUrl() { return `${cfg.dbUrl}/casas/${cfg.houseCode}`; }
 
-  async function cloudWrite(path, method, payload) {
-    if (!isCloudEnabled()) return;
+  // Firebase "oficial": los datos de conexión van en js/firebase-config.js.
+  const fb = (() => {
+    const conf = window.NC_FIREBASE_CONFIG || {};
+    if (typeof firebase === 'undefined' || !conf.apiKey || !conf.databaseURL) return null;
     try {
-      const res = await fetch(`${cloudBaseUrl()}/${path}.json`, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: payload === undefined ? undefined : JSON.stringify(payload)
-      });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-    } catch (err) {
-      toast('⚠️ Error al sincronizar con la nube');
-      setSyncUI('error', 'Sin conexión');
+      const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(conf);
+      return { app, db: firebase.database(app), conf };
+    } catch (e) {
+      console.warn('Firebase no disponible', e);
+      return null;
     }
+  })();
+
+  let cloudListener = null; // { ref, cb }
+  let connListener = null;
+  let isCloudOnline = false;
+
+  function isFirebaseAvailable() { return Boolean(fb); }
+  function cloudDataPath() { return `casas/${cfg.houseCode}`; }
+  function isCloudEnabled() { return Boolean(fb && cfg.houseCode); }
+  function cloudLabel() { return cfg.houseCode; }
+
+  function cloudRef(path = '') {
+    return fb.db.ref(path ? `${cloudDataPath()}/${path}` : cloudDataPath());
   }
 
-  function applySseUpdate(path, val, isPatch) {
-    const parts = path.split('/').filter(Boolean);
-    if (parts.length === 0) {
-      if (isPatch && val && typeof val === 'object') Object.assign(data, val);
-      else data = val || {};
-    } else {
-      let curr = data;
-      for (let i = 0; i < parts.length - 1; i++) {
-        if (!curr[parts[i]] || typeof curr[parts[i]] !== 'object') curr[parts[i]] = {};
-        curr = curr[parts[i]];
-      }
-      const last = parts[parts.length - 1];
-      if (val === null) delete curr[last];
-      else if (isPatch && typeof val === 'object' && !Array.isArray(val)) curr[last] = Object.assign({}, curr[last] || {}, val);
-      else curr[last] = val;
-    }
-    ensureStructure();
-    saveLocal();
-    processIncomingNotifications(true);
-    renderAll();
+  // Escribe en la nube. Sin conexión, Firebase guarda el cambio y lo sube al volver internet
+  // (mientras la app siga abierta; lo que hay en el móvil se guarda igualmente en localStorage).
+  function cloudWrite(path, method, payload) {
+    if (!isCloudEnabled()) return Promise.resolve();
+    const ref = cloudRef(path);
+    let op;
+    if (method === 'DELETE') op = ref.remove();
+    else if (method === 'PATCH') op = ref.update(payload);
+    else op = ref.set(payload === undefined ? null : payload);
+    return op.catch(err => {
+      console.warn('Error al sincronizar', path, err);
+      toast('⚠️ La nube no aceptó el cambio');
+      setSyncUI('error', 'Error al guardar');
+    });
+  }
+
+  function stopCloud() {
+    if (cloudListener) { cloudListener.ref.off('value', cloudListener.cb); cloudListener = null; }
+    if (connListener) { connListener.ref.off('value', connListener.cb); connListener = null; }
+  }
+
+  function setOnlineUI() {
+    if (!isCloudEnabled()) { setSyncUI('local', 'Modo local'); return; }
+    if (isCloudOnline) setSyncUI('online', `En vivo · ${cloudLabel()}`);
+    else setSyncUI('connecting', 'Sin conexión · se guardará al volver');
   }
 
   async function connectCloud(pushLocalIfEmpty = false) {
-    if (sse) { sse.close(); sse = null; }
+    stopCloud();
     if (!isCloudEnabled()) { setSyncUI('local', 'Modo local'); return; }
     setSyncUI('connecting', 'Conectando...');
-    try {
-      const checkRes = await fetch(`${cloudBaseUrl()}.json`);
-      if (!checkRes.ok) throw new Error('No se pudo acceder a Firebase');
-      const existing = await checkRes.json();
 
-      if (existing === null && pushLocalIfEmpty) {
-        await cloudWrite('', 'PUT', data);
-      } else if (existing) {
-        data = existing;
+    try {
+      if (pushLocalIfEmpty) {
+        const snap = await cloudRef().once('value');
+        if (!snap.exists()) await cloudRef().set(data);
+      }
+    } catch (err) {
+      setSyncUI('error', 'Sin permiso');
+      toast('La nube rechazó el acceso.');
+      return;
+    }
+
+    const connRef = fb.db.ref('.info/connected');
+    const connCb = (snap) => { isCloudOnline = snap.val() === true; setOnlineUI(); };
+    connRef.on('value', connCb);
+    connListener = { ref: connRef, cb: connCb };
+
+    let first = true;
+    const ref = cloudRef();
+    const cb = (snap) => {
+      const val = snap.val();
+      if (val) {
+        data = val;
         ensureStructure();
         saveLocal();
-        processIncomingNotifications(false);
+        processIncomingNotifications(!first);
         renderAll();
       }
-
-      sse = new EventSource(`${cloudBaseUrl()}.json`);
-      sse.addEventListener('put', (e) => {
-        const msg = JSON.parse(e.data);
-        applySseUpdate(msg.path, msg.data, false);
-        setSyncUI('online', `En vivo · ${cfg.houseCode}`);
-      });
-      sse.addEventListener('patch', (e) => {
-        const msg = JSON.parse(e.data);
-        applySseUpdate(msg.path, msg.data, true);
-        setSyncUI('online', `En vivo · ${cfg.houseCode}`);
-      });
-      sse.addEventListener('cancel', () => {
-        setSyncUI('error', 'Permiso denegado');
-        toast('Firebase rechazó el acceso. Revisa las reglas.');
-      });
-      sse.onerror = () => setSyncUI('error', 'Reconectando...');
-      setSyncUI('online', `En vivo · ${cfg.houseCode}`);
-    } catch (err) {
-      setSyncUI('error', 'Error Firebase');
-      toast('No se pudo conectar a Firebase. Revisa la URL.');
-    }
+      first = false;
+      setOnlineUI();
+    };
+    ref.on('value', cb, (err) => {
+      console.warn('Lectura de la nube cancelada', err);
+      setSyncUI('error', 'Sin permiso');
+      toast('La nube rechazó el acceso.');
+    });
+    cloudListener = { ref, cb };
   }
 
   function initData() {
     const params = new URLSearchParams(location.search);
     const savedCfg = localStorage.getItem(CFG_KEY);
     if (savedCfg) { try { cfg = Object.assign(cfg, JSON.parse(savedCfg)); } catch (e) {} }
-    if (params.get('db') && params.get('casa')) {
-      cfg.dbUrl = sanitizeDbUrl(params.get('db'));
+    if (params.get('casa')) {
       cfg.houseCode = sanitizeHouse(params.get('casa'));
       saveCfg();
       history.replaceState({}, '', location.pathname);
@@ -3269,7 +3276,7 @@
   // ---------------- AJUSTES DE FAMILIA Y SINCRONIZACIÓN ----------------
   function openSettingsModal(skipHistory = false) {
     const shareLink = isCloudEnabled()
-      ? `${location.origin}${location.pathname}?db=${encodeURIComponent(cfg.dbUrl)}&casa=${encodeURIComponent(cfg.houseCode)}`
+      ? `${location.origin}${location.pathname}?casa=${encodeURIComponent(cfg.houseCode)}`
       : '';
     const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
 
@@ -3282,8 +3289,10 @@
         <label>Tu nombre (aparecerá en lo que añadas)</label>
         <input type="text" id="cfgName" value="${esc(cfg.userName)}" required placeholder="Ej. Laura" />
 
-        <label>URL de Firebase Realtime Database</label>
-        <input type="text" id="cfgDb" value="${esc(cfg.dbUrl)}" placeholder="https://tu-proyecto-default-rtdb.europe-west1.firebasedatabase.app" />
+        ${isFirebaseAvailable() ? '' : `
+          <div style="font-size:0.78rem; color:var(--muted); margin-top:8px;">
+            ☁️ La nube no está disponible ahora (sin internet o sin configurar). La app funciona en este móvil.
+          </div>`}
 
         <label>Código de Casa (el mismo para toda la familia)</label>
         <input type="text" id="cfgHouse" value="${esc(cfg.houseCode)}" placeholder="Ej. casa-garcia-9482" />
@@ -3308,16 +3317,6 @@
           </div>
         </div>
       ` : ''}
-
-      <div class="guide-box">
-        <strong>¿Cómo activar la sincronización gratis en 2 minutos?</strong>
-        <ol>
-          <li>Entra en <a href="https://console.firebase.google.com" target="_blank" rel="noopener">console.firebase.google.com</a> y crea un proyecto (sin Analytics, 100% gratis).</li>
-          <li>En el menú izquierdo abre <b>Compilación → Realtime Database → Crear base de datos</b>.</li>
-          <li>Elige <b>Comenzar en modo de prueba</b> y copia la URL superior (acaba en <code>.firebasedatabase.app</code>).</li>
-          <li>Pégala arriba, inventa un Código de Casa y pulsa <b>Guardar y conectar</b>.</li>
-        </ol>
-      </div>
     `, {
       skipHistory,
       onRestore: () => openSettingsModal(true)
@@ -3337,7 +3336,6 @@
     document.getElementById('cfgForm').onsubmit = async (e) => {
       e.preventDefault();
       cfg.userName = document.getElementById('cfgName').value.trim() || 'Yo';
-      cfg.dbUrl = sanitizeDbUrl(document.getElementById('cfgDb').value);
       cfg.houseCode = sanitizeHouse(document.getElementById('cfgHouse').value);
       saveCfg();
       closeModal();
@@ -3347,7 +3345,7 @@
 
     const btnDis = document.getElementById('btnDisconnect');
     if (btnDis) btnDis.onclick = () => {
-      cfg.dbUrl = ''; cfg.houseCode = '';
+      cfg.houseCode = '';
       saveCfg();
       connectCloud(false);
       closeModal();
