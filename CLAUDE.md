@@ -49,7 +49,18 @@ Si cambias el logo, cambia **a la vez** `APP_LOGO_SVG` en `js/app.js` y `icons/i
 - **No hay inicio de sesión**: cualquiera que conozca la URL de la base de datos puede leer o borrar datos.
   Arreglar esto es prioritario antes de que la use más gente (ver hoja de ruta).
 - Las fotos de recetas se guardan como texto (JPEG en base64, máx. 480 px) dentro de la propia receta.
-- Nunca subas al repositorio URLs reales de Firebase, claves privadas ni cuentas de servicio.
+- Los **datos de conexión web** de Firebase (`apiKey`, `authDomain`, `databaseURL`, `projectId`, `appId`, `messagingSenderId`,
+  clave VAPID pública) **sí** se pueden subir: Firebase los diseña para ir dentro de la app y lo que protege los datos son las reglas.
+- **Nunca** subas al repositorio claves privadas, cuentas de servicio (`*.json` de Google Cloud), tokens de Cloudflare
+  ni ningún otro secreto: van en los secretos de GitHub o de Cloudflare, y los pega el dueño, no Claude.
+
+### Plan de seguridad y avisos (decidido el 2026-12-14)
+
+- Inicio de sesión **solo con cuenta de Google** (Firebase Authentication). Firebase sigue en el plan gratuito (Spark).
+- Avisos con la app cerrada mediante **Firebase Cloud Messaging**, enviados por un programa en **Cloudflare Workers** (gratis),
+  no con Cloud Functions (exigiría el plan Blaze).
+- Avisos: cambios de la familia y recordatorios de tareas a su hora (tarea programada del Worker cada minuto).
+- La app se publica en GitHub Pages: `https://jmo3dprinting.github.io/menu_calendar/`.
 
 ## Cómo probar la app
 
