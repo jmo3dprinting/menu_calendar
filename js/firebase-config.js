@@ -17,7 +17,7 @@ window.NC_FIREBASE_CONFIG = {
 };
 
 // Clave pública de avisos (Firebase → Configuración del proyecto → Cloud Messaging → Certificados push web).
-window.NC_VAPID_KEY = '';
+window.NC_VAPID_KEY = 'BO0AL4uvLuu-OtbNpDI55Lkg2WCS2Lev9OExRndLOSWolTU7Q0R27LMIoPbbF2aNZ0R9nSOtv5opDr8MinJRnA4';
 
 // Dirección del programa de avisos en Cloudflare (acaba en .workers.dev). Vacía = sin avisos con la app cerrada.
 window.NC_AVISOS_URL = '';
