@@ -14,6 +14,7 @@ const APP_FILES = [
   'index.html',
   'css/styles.css',
   'js/app.js',
+  'js/firebase-config.js',
   'manifest.webmanifest',
   'icons/icon.svg',
   'icons/icon-192.png',
@@ -90,6 +91,22 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(cacheFirst(request));
   }
   // El resto (Firebase, Google...) va directo a internet, sin tocarlo.
+});
+
+// Avisos que llegan desde internet (Firebase Cloud Messaging) aunque la app esté cerrada.
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch (e) {}
+  const d = payload.data || payload.notification || payload || {};
+  const title = d.title || 'Nuestra Cocina';
+  const options = {
+    body: d.body || '',
+    tag: d.tag || undefined,
+    icon: 'icons/icon-192.png',
+    badge: 'icons/icon-192.png',
+    data: { url: d.url || './' }
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
 });
 
 // Avisos: al pulsar uno, enfocar la app si ya está abierta o abrirla.
