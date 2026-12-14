@@ -1,0 +1,96 @@
+# Configurar la nube, el inicio de sesión y los avisos
+
+Pasos que tiene que dar **el dueño** del proyecto (Claude no debe hacerlos porque implican cuentas, permisos o secretos).
+Están en el orden en que se necesitan. Cuando termines cada parte, díselo a Claude en el chat.
+
+> 🔐 **Qué es secreto y qué no**
+> - Los datos de la «app web» de Firebase, la clave pública de avisos y la dirección `.workers.dev` **no son secretos**: puedes pegarlos en el chat.
+> - El archivo JSON de la **cuenta de servicio** y el **token de Cloudflare** **sí son secretos**: no los pegues en el chat ni en GitHub.
+>   Solo van donde se indica (panel de Cloudflare y secretos de GitHub).
+
+---
+
+## Parte A · Firebase: conexión e inicio de sesión (issues 7, 8 y 9)
+
+### A1. Datos de conexión de la app web
+
+1. Entra en [console.firebase.google.com](https://console.firebase.google.com) y abre el proyecto que ya usas.
+2. Pulsa la **rueda ⚙️ → Configuración del proyecto**.
+3. En la pestaña **General**, baja hasta **Tus apps**.
+   - Si no hay ninguna app web, pulsa el icono **`</>`** (Web), ponle de apodo `Nuestra Cocina`, **no** marques Hosting y pulsa **Registrar app**.
+4. Verás un bloque que empieza por `const firebaseConfig = {`. **Cópialo entero y pégalo en el chat.**
+
+### A2. Activar «Entrar con Google»
+
+1. Menú izquierdo → **Compilación → Authentication** → **Comenzar** (si aparece).
+2. Pestaña **Método de acceso** → **Google** → activa **Habilitar**.
+3. Elige tu correo en **Correo electrónico de asistencia** → **Guardar**.
+4. Pestaña **Configuración → Dominios autorizados → Añadir dominio** → escribe `jmo3dprinting.github.io` → **Añadir**.
+   (`localhost` ya viene autorizado, es el que usa Claude para probar).
+
+### A3. Reglas de seguridad
+
+Claude te avisará de cuándo hacerlo (justo antes de probar las casas).
+
+1. Menú izquierdo → **Realtime Database → Reglas**.
+2. **Antes de borrar nada, copia tus reglas actuales** en un Bloc de notas (por si hay que volver atrás).
+3. Abre el archivo [`database.rules.json`](../database.rules.json) del proyecto, copia todo su contenido y pégalo sustituyendo las reglas.
+4. Pulsa **Publicar**.
+
+> ⚠️ Las reglas nuevas solo dejan entrar a quien ha iniciado sesión y es miembro de una casa.
+> La versión que usa ahora la familia (sin inicio de sesión) guarda los datos en `casas/...`: con las reglas nuevas
+> **deja de sincronizar** hasta que la versión nueva llegue a `main`. Habla con Claude de cuándo hacer el cambio.
+
+---
+
+## Parte B · Avisos con la app cerrada (issues 10 y 11)
+
+### B1. Clave pública de avisos (VAPID)
+
+1. Firebase → ⚙️ **Configuración del proyecto → Cloud Messaging**.
+2. Comprueba que **API de Firebase Cloud Messaging (V1)** aparece como **Habilitada**.
+3. Baja a **Configuración web → Certificados push web → Generar par de claves**.
+4. Copia la clave que aparece (una línea larga) y **pégala en el chat**. Es la parte pública: no es secreta.
+
+### B2. Cuenta de servicio (🔐 secreto)
+
+Es la «llave» con la que el programa de avisos puede leer quién es de cada casa y mandar los avisos.
+
+1. Firebase → ⚙️ **Configuración del proyecto → Cuentas de servicio**.
+2. Pulsa **Generar nueva clave privada → Generar clave**. Se descarga un archivo `.json`.
+3. Guárdalo en un sitio seguro **fuera** de la carpeta del proyecto. **No lo subas a GitHub ni lo pegues en el chat.**
+
+### B3. Cuenta de Cloudflare
+
+1. Crea una cuenta gratuita en [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up).
+2. Menú izquierdo → **Workers & Pages**. Si te pide elegir un **subdominio** `*.workers.dev`, elige uno (p. ej. tu nombre).
+3. En esa misma página, a la derecha, copia el **Account ID** (no es secreto).
+4. Arriba a la derecha → tu perfil → **My Profile → API Tokens → Create Token**.
+   Usa la plantilla **Edit Cloudflare Workers** → **Continue to summary → Create Token** y copia el token (🔐 secreto).
+
+### B4. Guardar los datos de Cloudflare en GitHub (🔐)
+
+1. Abre [github.com/jmo3dprinting/menu_calendar/settings/secrets/actions](https://github.com/jmo3dprinting/menu_calendar/settings/secrets/actions).
+2. **New repository secret** → Name: `CLOUDFLARE_API_TOKEN` → Secret: el token de B3.4 → **Add secret**.
+3. **New repository secret** → Name: `CLOUDFLARE_ACCOUNT_ID` → Secret: el Account ID de B3.3 → **Add secret**.
+4. Dile a Claude que ya están: publicará el programa de avisos desde GitHub.
+
+### B5. Darle la llave al programa de avisos (🔐)
+
+Cuando Claude te diga que el programa ya está publicado:
+
+1. Cloudflare → **Workers & Pages → nuestra-cocina-avisos → Settings → Variables and Secrets → Add**.
+2. Type: **Secret**. Variable name: `FIREBASE_SERVICE_ACCOUNT`.
+3. Value: abre el archivo `.json` de B2 con el Bloc de notas, **selecciona todo, copia y pega**.
+4. Pulsa **Deploy** (o **Save**).
+5. Copia la dirección del programa (aparece arriba, acaba en `.workers.dev`) y **pégala en el chat**.
+
+---
+
+## Si algo va mal
+
+- **«Esta dirección no está autorizada en Firebase»** al entrar → revisa A2.4.
+- **«La nube rechazó el acceso»** → las reglas (A3) no están publicadas o no eres miembro de esa casa.
+- **No llegan avisos** → en ⚙️ Familia, activa «Avisos en este móvil»; revisa que el móvil no tenga bloqueadas las notificaciones de Chrome
+  y que B5 esté hecho.
+- Para volver a las reglas de antes: pega en **Reglas** lo que copiaste en A3.2 y pulsa **Publicar**.

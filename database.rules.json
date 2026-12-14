@@ -1,0 +1,104 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "hogares": {
+      "$casa": {
+        "info": {
+          ".read": "auth != null && root.child('hogares/' + $casa + '/miembros/' + auth.uid).exists()",
+          ".write": "auth != null && root.child('hogares/' + $casa + '/miembros/' + auth.uid + '/rol').val() === 'admin'",
+          ".validate": "newData.hasChildren(['nombre']) && newData.child('nombre').isString() && newData.child('nombre').val().length > 0 && newData.child('nombre').val().length <= 60",
+          "nombre": { ".validate": true },
+          "creadoPor": { ".validate": "newData.isString()" },
+          "creadoEn": { ".validate": "newData.isNumber()" },
+          "$otro": { ".validate": false }
+        },
+
+        "miembros": {
+          ".read": "auth != null && root.child('hogares/' + $casa + '/miembros/' + auth.uid).exists()",
+          "$uid": {
+            ".write": "auth != null && ((auth.uid === $uid && !data.exists() && newData.exists() && ((!root.child('hogares/' + $casa).exists() && newData.child('rol').val() === 'admin') || (newData.child('rol').val() === 'miembro' && newData.child('invitacion').isString() && root.child('hogares/' + $casa + '/invitaciones/' + newData.child('invitacion').val() + '/caduca').val() > now))) || (auth.uid === $uid && data.exists() && newData.exists() && newData.child('rol').val() === data.child('rol').val()) || (auth.uid === $uid && !newData.exists()) || (auth.uid !== $uid && !newData.exists() && root.child('hogares/' + $casa + '/miembros/' + auth.uid + '/rol').val() === 'admin'))",
+            ".validate": "newData.hasChildren(['nombre', 'rol'])",
+            "nombre": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80" },
+            "foto": { ".validate": "newData.isString() && newData.val().length <= 600" },
+            "rol": { ".validate": "newData.val() === 'admin' || newData.val() === 'miembro'" },
+            "desde": { ".validate": "newData.isNumber()" },
+            "invitacion": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "$otro": { ".validate": false }
+          }
+        },
+
+        "invitaciones": {
+          ".read": "auth != null && root.child('hogares/' + $casa + '/miembros/' + auth.uid).exists()",
+          "$codigo": {
+            ".write": "auth != null && root.child('hogares/' + $casa + '/miembros/' + auth.uid).exists()",
+            ".validate": "$codigo.length >= 16 && $codigo.length <= 40 && newData.hasChildren(['caduca', 'creadoPor'])",
+            "caduca": { ".validate": "newData.isNumber() && newData.val() <= now + 691200000" },
+            "creadoPor": { ".validate": "newData.val() === auth.uid" },
+            "$otro": { ".validate": false }
+          }
+        },
+
+        "datos": {
+          ".read": "auth != null && root.child('hogares/' + $casa + '/miembros/' + auth.uid).exists()",
+          ".write": "auth != null && root.child('hogares/' + $casa + '/miembros/' + auth.uid).exists()",
+
+          "calendar": {
+            "$fecha": {
+              ".validate": "$fecha.length === 10",
+              "$franja": {
+                ".validate": "$franja === 'desayuno' || $franja === 'comida' || $franja === 'cena' || $franja === 'tareas'",
+                "$id": {
+                  "title": { ".validate": "newData.isString() && newData.val().length <= 200" },
+                  "text": { ".validate": "newData.isString() && newData.val().length <= 300" }
+                }
+              }
+            }
+          },
+          "shopping": {
+            "$id": {
+              "text": { ".validate": "newData.isString() && newData.val().length <= 200" },
+              "qty": { ".validate": "newData.isString() && newData.val().length <= 60" }
+            }
+          },
+          "recipes": {
+            "$id": {
+              "title": { ".validate": "newData.isString() && newData.val().length <= 200" },
+              "steps": { ".validate": "newData.isString() && newData.val().length <= 20000" },
+              "image": { ".validate": "newData.isString() && newData.val().length <= 400000" }
+            }
+          },
+          "inventory": {
+            "cooked": { ".validate": true },
+            "pantry": { ".validate": true },
+            "cookable": { ".validate": true },
+            "$otro": { ".validate": false }
+          },
+          "notifications": { ".validate": true },
+          "$otro": { ".validate": false }
+        }
+      }
+    },
+
+    "usuarios": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+
+    "recordatorios": {
+      "$minuto": {
+        "$id": {
+          ".write": "auth != null && ((newData.exists() && root.child('hogares/' + newData.child('casa').val() + '/miembros/' + auth.uid).exists()) || (!newData.exists() && root.child('hogares/' + data.child('casa').val() + '/miembros/' + auth.uid).exists()))",
+          ".validate": "$minuto.length === 12 && newData.hasChildren(['casa', 'fecha', 'tarea'])",
+          "casa": { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "fecha": { ".validate": "newData.isString() && newData.val().length === 10" },
+          "tarea": { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "$otro": { ".validate": false }
+        }
+      }
+    }
+  }
+}
