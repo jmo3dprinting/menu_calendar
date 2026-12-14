@@ -1290,6 +1290,49 @@
     }
   }
 
+  // ---------------- RECORDATORIOS DE TAREAS A SU HORA ----------------
+  // Cada tarea con hora se apunta en recordatorios/{minuto UTC AAAAMMDDHHmm}/{casa}_{tarea}.
+  // El programa de Cloudflare mira cada minuto qué toca y avisa a todos los móviles de la casa.
+  function utcMinuteKey(dateKey, time) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey || '') || !/^\d{2}:\d{2}$/.test(time || '')) return '';
+    const [y, mo, d] = dateKey.split('-').map(Number);
+    const [h, mi] = time.split(':').map(Number);
+    const dt = new Date(y, mo - 1, d, h, mi, 0, 0); // hora local del móvil
+    const p = (n) => String(n).padStart(2, '0');
+    return `${dt.getUTCFullYear()}${p(dt.getUTCMonth() + 1)}${p(dt.getUTCDate())}${p(dt.getUTCHours())}${p(dt.getUTCMinutes())}`;
+  }
+  function nowMinuteKey() {
+    const dt = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return `${dt.getUTCFullYear()}${p(dt.getUTCMonth() + 1)}${p(dt.getUTCDate())}${p(dt.getUTCHours())}${p(dt.getUTCMinutes())}`;
+  }
+
+  function reminderRef(minuteKey, taskId) {
+    return fb.db.ref(`recordatorios/${minuteKey}/${cfg.casaId}_${taskId}`);
+  }
+
+  // Pone, mueve o quita el recordatorio de una tarea según su hora y estado.
+  function syncTaskReminder(dateKey, taskId, task) {
+    if (!isCloudEnabled() || !task) return;
+    const wanted = (task.time && task.avisar !== false && !task.done) ? utcMinuteKey(dateKey, task.time) : '';
+    const desired = wanted && wanted >= nowMinuteKey() ? wanted : '';
+    const current = task.recordatorio || '';
+    if (current === desired && (!desired || task.recordatorioFecha === dateKey)) return;
+    if (current) reminderRef(current, taskId).remove().catch(() => {});
+    if (desired) {
+      reminderRef(desired, taskId).set({ casa: cfg.casaId, fecha: dateKey, tarea: taskId }).catch(err => console.warn('Recordatorio no guardado', err));
+    }
+    task.recordatorio = desired || null;
+    task.recordatorioFecha = desired ? dateKey : null;
+    saveLocal();
+    cloudWrite(`calendar/${dateKey}/tareas/${taskId}`, 'PATCH', { recordatorio: task.recordatorio, recordatorioFecha: task.recordatorioFecha });
+  }
+
+  function removeTaskReminder(taskId, task) {
+    if (!isCloudEnabled() || !task || !task.recordatorio) return;
+    reminderRef(task.recordatorio, taskId).remove().catch(() => {});
+  }
+
   function initData() {
     const params = new URLSearchParams(location.search);
     const savedCfg = localStorage.getItem(CFG_KEY);
@@ -1766,6 +1809,7 @@
           cloudWrite(`calendar/${toDate}/${toSlot}/${id}`, 'PUT', entry);
 
           if (isTask) {
+            syncTaskReminder(toDate, id, entry);
             emitNotification({
               kind: 'task_moved',
               title: entry.text,
@@ -1823,6 +1867,7 @@
         item.done = e.target.checked;
         saveLocal();
         cloudWrite(`calendar/${dateKey}/tareas/${id}`, 'PATCH', { done: item.done });
+        syncTaskReminder(dateKey, id, item);
         renderCalendar();
       };
     } else {
@@ -1843,6 +1888,7 @@
       delete data.calendar[dateKey][slotKey][id];
       saveLocal();
       cloudWrite(`calendar/${dateKey}/${slotKey}/${id}`, 'DELETE');
+      if (slotKey === 'tareas') removeTaskReminder(id, deletedSnapshot);
 
       if (isOtherUsersEntry(deletedSnapshot)) {
         emitNotification({
@@ -2964,6 +3010,10 @@
           <input type="text" id="calTaskText" placeholder="Ej. Poner garbanzos en agua" required />
           <label>Hora aproximada (opcional)</label>
           <input type="time" id="calTaskTime" />
+          <label class="switch-row" id="calTaskAvisarRow" style="display:none; margin-top:10px;">
+            <span style="font-size:0.85rem;">ðŸ” Avisar a la familia a esa hora</span>
+            <input type="checkbox" id="calTaskAvisar" checked />
+          </label>
           <div style="margin-top:16px;">
             <button type="submit" class="btn btn-primary btn-block">Guardar en el calendario</button>
           </div>
@@ -2972,6 +3022,10 @@
         skipHistory,
         onRestore: () => openAddCalendarModal(dateKey, slotKey, true)
       });
+
+      const taskTimeEl = document.getElementById('calTaskTime');
+      const avisarRow = document.getElementById('calTaskAvisarRow');
+      taskTimeEl.oninput = () => { avisarRow.style.display = (taskTimeEl.value && isCloudEnabled()) ? 'flex' : 'none'; };
 
       document.getElementById('calAddForm').onsubmit = (e) => {
         e.preventDefault();
@@ -2983,6 +3037,7 @@
         const entry = {
           text,
           time: document.getElementById('calTaskTime').value,
+          avisar: document.getElementById('calTaskAvisar').checked,
           done: false,
           author: cfg.userName || 'Yo',
           authorClientId: MY_CLIENT_ID
@@ -2990,6 +3045,7 @@
         data.calendar[dateKey][slotKey][id] = entry;
         saveLocal();
         cloudWrite(`calendar/${dateKey}/${slotKey}/${id}`, 'PUT', entry);
+        syncTaskReminder(dateKey, id, entry);
 
         emitNotification({
           kind: 'task_created',

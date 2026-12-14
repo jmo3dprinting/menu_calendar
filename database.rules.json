@@ -86,6 +86,19 @@
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid"
       }
+    },
+
+    "recordatorios": {
+      "$minuto": {
+        "$id": {
+          ".write": "auth != null && ((newData.exists() && root.child('hogares/' + newData.child('casa').val() + '/miembros/' + auth.uid).exists()) || (!newData.exists() && root.child('hogares/' + data.child('casa').val() + '/miembros/' + auth.uid).exists()))",
+          ".validate": "$minuto.length === 12 && newData.hasChildren(['casa', 'fecha', 'tarea'])",
+          "casa": { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "fecha": { ".validate": "newData.isString() && newData.val().length === 10" },
+          "tarea": { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "$otro": { ".validate": false }
+        }
+      }
     }
   }
 }

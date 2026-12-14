@@ -191,7 +191,55 @@ async function handleAvisar(request, env) {
   return json({ enviados: sent });
 }
 
+// ---------- recordatorios de tareas (cada minuto) ----------
+function minuteKey(date) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${date.getUTCFullYear()}${p(date.getUTCMonth() + 1)}${p(date.getUTCDate())}${p(date.getUTCHours())}${p(date.getUTCMinutes())}`;
+}
+
+async function runReminders(env) {
+  const now = new Date();
+  const nowKey = minuteKey(now);
+  const staleKey = minuteKey(new Date(now.getTime() - 30 * 60000)); // mÃ¡s de 30 min de retraso: no se avisa
+  const q = `orderBy=${encodeURIComponent('"$key"')}&endAt=${encodeURIComponent(`"${nowKey}"`)}&limitToFirst=10`;
+  const token = await getAccessToken(env);
+  const res = await fetch(`${env.FIREBASE_DB_URL.replace(/\/+$/, '')}/recordatorios.json?${q}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  if (!res.ok) throw new Error(`recordatorios: ${res.status}`);
+  const due = (await res.json()) || {};
+
+  for (const [minuto, entries] of Object.entries(due)) {
+    for (const [id, r] of Object.entries(entries || {})) {
+      try {
+        if (minuto >= staleKey && r && r.casa && r.fecha && r.tarea) {
+          const task = await db(env, `hogares/${r.casa}/datos/calendar/${r.fecha}/tareas/${r.tarea}`);
+          if (task && !task.done && task.avisar !== false && task.recordatorio === minuto) {
+            const [miembros, nombre] = await Promise.all([
+              db(env, `hogares/${r.casa}/miembros`),
+              db(env, `hogares/${r.casa}/info/nombre`)
+            ]);
+            await sendToUsers(env, Object.keys(miembros || {}), {
+              title: `â° Recordatorio Â· ${cleanText(nombre || 'Casa', 60)}`,
+              body: `${cleanText(task.text, 200)}${task.time ? ' Â· ' + task.time : ''}`,
+              tag: `rec-${r.tarea}`,
+              url: './'
+            });
+          }
+        }
+      } catch (e) {
+        console.error('Recordatorio', minuto, id, e);
+      }
+      await db(env, `recordatorios/${minuto}/${id}`, 'DELETE').catch(() => {});
+    }
+  }
+}
+
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runReminders(env));
+  },
+
   async fetch(request, env) {
     const cors = corsHeaders(request, env);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
