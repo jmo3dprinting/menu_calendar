@@ -1,7 +1,7 @@
 # Publica el programa de avisos en Cloudflare cuando cambia la carpeta worker/ en main.
 # También se puede lanzar a mano desde GitHub: Actions → "Publicar avisos (Cloudflare)" → Run workflow.
-# Necesita dos secretos en GitHub (Settings → Secrets and variables → Actions):
-#   CLOUDFLARE_API_TOKEN y CLOUDFLARE_ACCOUNT_ID
+# Necesita un secreto en GitHub (Settings → Secrets and variables → Actions): CLOUDFLARE_API_TOKEN.
+# La cuenta de Cloudflare (account_id) está en worker/wrangler.toml.
 name: Publicar avisos (Cloudflare)
 
 on:
@@ -18,5 +18,4 @@ jobs:
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: worker
