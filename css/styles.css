@@ -690,6 +690,22 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
   user-select: none;
   will-change: transform;
 }
+/* Artículo recién marcado como comprado: destello verde antes de moverse */
+.shop-item { transition: background-color 0.18s ease; }
+.shop-swipe-wrap.marking { border-color: var(--green); }
+.shop-swipe-wrap.marking .shop-item {
+  background: var(--green-soft);
+  animation: shopMarkPop 0.3s ease;
+}
+.shop-swipe-wrap.marking .entry-title {
+  text-decoration: line-through;
+  color: var(--green);
+}
+@keyframes shopMarkPop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.02); }
+  100% { transform: scale(1); }
+}
 .cat-tag {
   font-size: 0.72rem;
   background: #f1f5f9;

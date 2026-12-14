@@ -1682,6 +1682,46 @@
   };
 
   // ---------------- RENDER LISTA DE LA COMPRA ----------------
+  // Artículos que se acaban de marcar como comprados: se quedan un instante
+  // en verde antes de pasar a "Comprado" (id -> temporizador).
+  const SHOP_MARK_FLASH_MS = 650;
+  const SHOP_MARK_COLLAPSE_MS = 220;
+  const shopMarking = new Map();
+
+  function startShopMark(id, wrap) {
+    wrap.classList.add('marking');
+    const timer = setTimeout(() => {
+      const el = document.querySelector(`.shop-swipe-wrap[data-shop-id="${CSS.escape(id)}"]`) || wrap;
+      el.style.height = el.offsetHeight + 'px';
+      requestAnimationFrame(() => {
+        el.style.height = '0px';
+        el.style.opacity = '0';
+        el.style.marginBottom = '0px';
+      });
+      const finish = setTimeout(() => {
+        shopMarking.delete(id);
+        const item = data.shopping && data.shopping[id];
+        if (item && !item.done) {
+          item.done = true;
+          saveLocal();
+          cloudWrite(`shopping/${id}`, 'PATCH', { done: true });
+        }
+        renderShopping();
+      }, SHOP_MARK_COLLAPSE_MS);
+      shopMarking.set(id, finish);
+    }, SHOP_MARK_FLASH_MS);
+    shopMarking.set(id, timer);
+  }
+
+  function cancelShopMark(id, wrap) {
+    clearTimeout(shopMarking.get(id));
+    shopMarking.delete(id);
+    wrap.classList.remove('marking');
+    wrap.style.height = '';
+    wrap.style.opacity = '';
+    wrap.style.marginBottom = '';
+  }
+
   function renderShopping() {
     const items = Object.entries(data.shopping || {});
     const pending = items.filter(([, v]) => !v.done);
@@ -1736,7 +1776,9 @@
 
   function buildShopRow(id, item, showCatTag = false) {
     const wrap = document.createElement('div');
-    wrap.className = 'shop-swipe-wrap';
+    const isMarking = shopMarking.has(id);
+    wrap.className = 'shop-swipe-wrap' + (isMarking ? ' marking' : '');
+    wrap.dataset.shopId = id;
 
     const rightMarkLabel = item.done ? '↩️ Pendiente' : '✓ Comprado';
     wrap.innerHTML = `
@@ -1745,7 +1787,7 @@
         <span class="shop-swipe-label-right">🗑️ Eliminar</span>
       </div>
       <div class="shop-item">
-        <input type="checkbox" class="check-box" ${item.done ? 'checked' : ''} />
+        <input type="checkbox" class="check-box" ${item.done || isMarking ? 'checked' : ''} />
         <div class="entry-main">
           <div class="entry-title ${item.done ? 'done' : ''}">
             ${esc(item.text)} ${item.qty ? `<span style="color:var(--primary-dark); font-weight:600;">(${esc(item.qty)})</span>` : ''}
@@ -1764,6 +1806,12 @@
     const checkbox = wrap.querySelector('input[type="checkbox"]');
 
     checkbox.onchange = (e) => {
+      // Marcar como comprado: se queda un instante en verde antes de moverse.
+      if (!item.done) {
+        if (e.target.checked && !shopMarking.has(id)) startShopMark(id, wrap);
+        else if (!e.target.checked) cancelShopMark(id, wrap);
+        return;
+      }
       item.done = e.target.checked;
       saveLocal();
       cloudWrite(`shopping/${id}`, 'PATCH', { done: item.done });
@@ -1776,6 +1824,7 @@
 
     row.addEventListener('pointerdown', (e) => {
       if (e.target.closest('input[type="checkbox"]')) return;
+      if (shopMarking.has(id)) return;
       startX = e.clientX;
       startY = e.clientY;
       dx = 0;
