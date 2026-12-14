@@ -738,7 +738,7 @@
     if (typeof firebase === 'undefined' || !conf.apiKey || !conf.databaseURL) return null;
     try {
       const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(conf);
-      return { app, db: firebase.database(app), conf };
+      return { app, db: firebase.database(app), auth: firebase.auth(app), conf };
     } catch (e) {
       console.warn('Firebase no disponible', e);
       return null;
@@ -749,9 +749,11 @@
   let connListener = null;
   let isCloudOnline = false;
 
+  let currentUser = null;
+
   function isFirebaseAvailable() { return Boolean(fb); }
   function cloudDataPath() { return `casas/${cfg.houseCode}`; }
-  function isCloudEnabled() { return Boolean(fb && cfg.houseCode); }
+  function isCloudEnabled() { return Boolean(fb && currentUser && cfg.houseCode); }
   function cloudLabel() { return cfg.houseCode; }
 
   function cloudRef(path = '') {
@@ -826,6 +828,116 @@
       toast('La nube rechazó el acceso.');
     });
     cloudListener = { ref, cb };
+  }
+
+  // ---------------- INICIO DE SESIÓN (GOOGLE) ----------------
+  const welcomeEl = document.getElementById('welcomeScreen');
+  const welcomeErrorEl = document.getElementById('welcomeError');
+
+  function emptyData() {
+    return { calendar: {}, shopping: {}, recipes: {}, inventory: { cooked: {}, pantry: {}, cookable: {} }, notifications: {} };
+  }
+
+  function showWelcome(show) {
+    welcomeEl.hidden = !show;
+    if (show) welcomeErrorEl.hidden = true;
+  }
+
+  function firstName(displayName) {
+    return (displayName || '').trim().split(/\s+/)[0] || 'Yo';
+  }
+
+  function authErrorText(err) {
+    const code = (err && err.code) || '';
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return '';
+    if (code === 'auth/network-request-failed') return 'No hay conexión a internet. Inténtalo de nuevo.';
+    if (code === 'auth/unauthorized-domain') return 'Esta dirección no está autorizada en Firebase (Authentication → Dominios autorizados).';
+    if (code === 'auth/operation-not-allowed') return 'El inicio de sesión con Google no está activado en Firebase.';
+    return 'No se pudo entrar con Google. Inténtalo de nuevo.';
+  }
+
+  async function signInWithGoogle() {
+    if (!fb) { toast('La nube no está disponible ahora'); return; }
+    welcomeErrorEl.hidden = true;
+    const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    try {
+      await fb.auth.signInWithPopup(provider);
+    } catch (err) {
+      if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment')) {
+        try { await fb.auth.signInWithRedirect(provider); return; } catch (e) { err = e; }
+      }
+      const msg = authErrorText(err);
+      if (msg) {
+        welcomeErrorEl.textContent = msg;
+        welcomeErrorEl.hidden = welcomeEl.hidden;
+        if (welcomeEl.hidden) toast(msg, 4000);
+      }
+    }
+  }
+
+  async function signOut() {
+    if (!fb) return;
+    if (!confirm('¿Cerrar sesión en este móvil? Los datos de la casa se quitarán de este móvil (siguen en la nube).')) return;
+    stopCloud();
+    try { await onBeforeSignOut(); } catch (e) {}
+    await fb.auth.signOut();
+  }
+
+  // Se sustituye en issues posteriores (p. ej. para borrar el token de avisos de este móvil).
+  async function onBeforeSignOut() {}
+
+  function onSignedIn(user) {
+    currentUser = user;
+    cfg.localOnly = false;
+    if (!cfg.userName || cfg.userName === 'Yo') cfg.userName = firstName(user.displayName);
+    saveCfg();
+    showWelcome(false);
+    connectCloud(true);
+    renderAll();
+  }
+
+  function onSignedOut(wasSignedIn) {
+    currentUser = null;
+    stopCloud();
+    if (wasSignedIn) {
+      // Al cerrar sesión no se dejan los datos de la familia en el móvil.
+      cfg.houseCode = '';
+      cfg.userName = 'Yo';
+      cfg.localOnly = false;
+      saveCfg();
+      data = emptyData();
+      saveLocal();
+      notifMeta = { readIds: {}, alertedIds: {}, dismissedIds: {} };
+      saveNotifMeta();
+      renderAll();
+    }
+    setSyncUI('local', 'Modo local');
+    showWelcome(!cfg.localOnly);
+  }
+
+  function setupAuth() {
+    document.getElementById('welcomeLogo').innerHTML = APP_LOGO_SVG;
+    document.getElementById('btnGoogleSignIn').onclick = signInWithGoogle;
+    document.getElementById('btnUseLocal').onclick = () => {
+      cfg.localOnly = true;
+      saveCfg();
+      showWelcome(false);
+    };
+
+    if (!fb) {
+      // Sin Firebase (sin internet la primera vez o sin configurar): solo modo local.
+      setSyncUI('local', 'Modo local');
+      return;
+    }
+    fb.auth.getRedirectResult().catch(err => {
+      const msg = authErrorText(err);
+      if (msg) { showWelcome(true); welcomeErrorEl.textContent = msg; welcomeErrorEl.hidden = false; }
+    });
+    fb.auth.onAuthStateChanged(user => {
+      if (user) onSignedIn(user);
+      else onSignedOut(Boolean(currentUser));
+    });
   }
 
   function initData() {
@@ -3274,6 +3386,41 @@
   }
 
   // ---------------- AJUSTES DE FAMILIA Y SINCRONIZACIÓN ----------------
+  function avatarHtml(name, photo) {
+    if (photo) return `<img class="account-avatar" src="${esc(photo)}" alt="" referrerpolicy="no-referrer" />`;
+    return `<div class="account-avatar">${esc((name || '?').charAt(0).toUpperCase())}</div>`;
+  }
+
+  function accountBoxHtml() {
+    if (currentUser) {
+      return `
+        <div class="account-box">
+          ${avatarHtml(currentUser.displayName, currentUser.photoURL)}
+          <div class="account-info">
+            <div class="account-name">${esc(currentUser.displayName || 'Sin nombre')}</div>
+            <div class="account-email">${esc(currentUser.email || '')}</div>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnSignOut">Cerrar sesión</button>
+        </div>`;
+    }
+    if (!isFirebaseAvailable()) return '';
+    return `
+      <div class="account-box">
+        <div class="account-info">
+          <div class="account-name">Sin cuenta</div>
+          <div class="account-email">Los datos solo están en este móvil.</div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btnSettingsSignIn">Entrar con Google</button>
+      </div>`;
+  }
+
+  function bindAccountBox() {
+    const out = document.getElementById('btnSignOut');
+    if (out) out.onclick = async () => { closeModal(); await signOut(); };
+    const inn = document.getElementById('btnSettingsSignIn');
+    if (inn) inn.onclick = async () => { closeModal(); await signInWithGoogle(); };
+  }
+
   function openSettingsModal(skipHistory = false) {
     const shareLink = isCloudEnabled()
       ? `${location.origin}${location.pathname}?casa=${encodeURIComponent(cfg.houseCode)}`
@@ -3285,6 +3432,7 @@
         <h2>⚙️ Familia y Sincronización</h2>
         <button class="close-x" data-close-modal>✕</button>
       </div>
+      ${accountBoxHtml()}
       <form id="cfgForm">
         <label>Tu nombre (aparecerá en lo que añadas)</label>
         <input type="text" id="cfgName" value="${esc(cfg.userName)}" required placeholder="Ej. Laura" />
@@ -3321,6 +3469,8 @@
       skipHistory,
       onRestore: () => openSettingsModal(true)
     });
+
+    bindAccountBox();
 
     const btnCfgNotif = document.getElementById('btnCfgNotif');
     if (btnCfgNotif && typeof Notification !== 'undefined') {
@@ -3380,5 +3530,5 @@
   initAppHistory();
   setupCalendarSwipe();
   renderAll();
-  if (isCloudEnabled()) connectCloud(false);
+  setupAuth();
 })();

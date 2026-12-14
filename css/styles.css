@@ -1157,3 +1157,97 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
   padding: 8px 4px;
   border-bottom: 1px solid var(--border);
 }
+
+/* ---------------- BIENVENIDA / INICIO DE SESIÓN ---------------- */
+.welcome-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: linear-gradient(160deg, var(--primary-soft) 0%, var(--bg) 55%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 18px calc(24px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+}
+.welcome-screen[hidden] { display: none; }
+.welcome-card {
+  width: 100%;
+  max-width: 380px;
+  background: var(--card);
+  border-radius: 22px;
+  box-shadow: 0 10px 40px rgba(15, 23, 42, 0.12);
+  padding: 28px 22px 22px;
+  text-align: center;
+}
+.welcome-logo { width: 72px; height: 72px; margin: 0 auto 10px; }
+.welcome-logo svg { width: 100%; height: 100%; }
+.welcome-card h1 { margin: 0 0 6px; font-size: 1.45rem; }
+.welcome-sub { margin: 0 0 22px; color: var(--muted); font-size: 0.92rem; line-height: 1.4; }
+.btn-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: #fff;
+  color: #1f2937;
+  border: 1px solid #d1d5db;
+  font-weight: 700;
+  padding: 12px 14px;
+}
+.btn-google:active { background: #f3f4f6; }
+.welcome-error {
+  margin-top: 12px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 0.82rem;
+}
+.welcome-skip {
+  margin-top: 16px;
+  background: none;
+  border: none;
+  color: var(--primary-dark);
+  font-weight: 700;
+  font-size: 0.88rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.welcome-note { margin: 6px 0 0; font-size: 0.74rem; color: var(--muted); line-height: 1.35; }
+
+/* Cuenta y casas en ⚙️ Familia */
+.account-box {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  margin-bottom: 12px;
+}
+.account-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--primary-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  color: var(--primary-dark);
+  flex-shrink: 0;
+}
+.account-info { flex: 1; min-width: 0; text-align: left; }
+.account-name { font-weight: 700; }
+.account-email { font-size: 0.76rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.settings-section h3 { margin: 0 0 8px; font-size: 0.95rem; }
+.settings-hint { font-size: 0.76rem; color: var(--muted); margin-top: 5px; line-height: 1.35; }
+.member-row { display: flex; align-items: center; gap: 9px; padding: 7px 0; }
+.member-row + .member-row { border-top: 1px dashed var(--border); }
+.member-row .account-avatar { width: 32px; height: 32px; font-size: 0.8rem; }
+.member-row .member-name { flex: 1; font-size: 0.88rem; }
+.member-tag { font-size: 0.7rem; color: var(--muted); font-weight: 600; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
