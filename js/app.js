@@ -772,20 +772,62 @@
     return fb.db.ref(path ? `${cloudDataPath()}/${path}` : cloudDataPath());
   }
 
-  // Escribe en la nube. Sin conexión, Firebase guarda el cambio y lo sube al volver internet
-  // (mientras la app siga abierta; lo que hay en el móvil se guarda igualmente en localStorage).
-  function cloudWrite(path, method, payload) {
-    if (!isCloudEnabled()) return Promise.resolve();
-    const ref = cloudRef(path);
-    let op;
-    if (method === 'DELETE') op = ref.remove();
-    else if (method === 'PATCH') op = ref.update(payload);
-    else op = ref.set(payload === undefined ? null : payload);
-    return op.catch(err => {
-      console.warn('Error al sincronizar', path, err);
+  // ---- Cambios pendientes de subir ----
+  // Cada cambio se apunta en el móvil hasta que la nube confirma que lo ha guardado.
+  // Si se cierra la app sin conexión, al volver a abrirla se suben antes de leer la nube,
+  // así no se pierde lo que se hizo sin cobertura (p. ej. marcar la compra en el súper).
+  const PENDING_KEY = 'nuestra_cocina_pending_v1';
+  let pendingOps = (() => {
+    try { const v = JSON.parse(localStorage.getItem(PENDING_KEY) || '[]'); return Array.isArray(v) ? v : []; }
+    catch (e) { return []; }
+  })();
+  const inflightOps = new Set();
+
+  function savePending() {
+    try { localStorage.setItem(PENDING_KEY, JSON.stringify(pendingOps)); } catch (e) {}
+  }
+  function dropPending(k) {
+    inflightOps.delete(k);
+    pendingOps = pendingOps.filter(o => o.k !== k);
+    savePending();
+  }
+  function clearPending() {
+    pendingOps = [];
+    inflightOps.clear();
+    savePending();
+  }
+
+  function runCloudOp(op) {
+    inflightOps.add(op.k);
+    const ref = fb.db.ref(`hogares/${op.casa}/datos${op.path ? '/' + op.path : ''}`);
+    let p;
+    if (op.method === 'DELETE') p = ref.remove();
+    else if (op.method === 'PATCH') p = ref.update(op.payload || {});
+    else p = ref.set(op.payload === undefined ? null : op.payload);
+    return p.then(() => dropPending(op.k)).catch(err => {
+      dropPending(op.k); // un cambio rechazado no se reintenta
+      console.warn('Error al sincronizar', op.path, err);
       toast('⚠️ La nube no aceptó el cambio');
       setSyncUI('error', 'Error al guardar');
     });
+  }
+
+  // Sube lo que quedó pendiente de esta casa (lo de otras casas se descarta).
+  function replayPendingOps() {
+    if (!isCloudEnabled()) return;
+    pendingOps = pendingOps.filter(o => o.casa === cfg.casaId);
+    savePending();
+    pendingOps.filter(o => !inflightOps.has(o.k)).forEach(runCloudOp);
+  }
+
+  // Escribe en la nube. Sin conexión, Firebase sube el cambio al volver internet y, si la app
+  // se cierra antes, se sube al abrirla de nuevo (ver «cambios pendientes»).
+  function cloudWrite(path, method, payload) {
+    if (!isCloudEnabled()) return Promise.resolve();
+    const op = { k: uid(), casa: cfg.casaId, path, method, payload: payload === undefined ? null : payload, t: Date.now() };
+    pendingOps.push(op);
+    savePending();
+    return runCloudOp(op);
   }
 
   function stopCloud() {
@@ -815,8 +857,15 @@
       return;
     }
 
+    // Primero se suben los cambios hechos sin conexión; Firebase los aplica encima de lo que llegue de la nube.
+    replayPendingOps();
+
     const connRef = fb.db.ref('.info/connected');
-    const connCb = (snap) => { isCloudOnline = snap.val() === true; setOnlineUI(); };
+    const connCb = (snap) => {
+      isCloudOnline = snap.val() === true;
+      setOnlineUI();
+      if (isCloudOnline && pendingOps.length) setSyncUI('connecting', `Subiendo ${pendingOps.length} cambio${pendingOps.length === 1 ? '' : 's'}...`);
+    };
     connRef.on('value', connCb);
     connListener = { ref: connRef, cb: connCb };
 
@@ -928,6 +977,7 @@
       saveCfg();
       data = emptyData();
       saveLocal();
+      clearPending();
       notifMeta = { readIds: {}, alertedIds: {}, dismissedIds: {} };
       saveNotifMeta();
       renderAll();
