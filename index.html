@@ -211,13 +211,17 @@
 
     <div id="invPanel-pantry" class="inv-panel" style="display:none;">
       <div class="card">
-        <div class="slot-title" style="margin-bottom:8px;">🥦 Ingredientes que tenemos en casa</div>
+        <div class="slot-title" style="margin-bottom:8px;">🥦 Lo que tenemos en casa</div>
         <form id="pantryForm" class="row-gap">
           <input type="text" id="pantryInput" placeholder="Ej. huevos, patatas, pollo, arroz..." required />
           <button type="submit" class="btn btn-soft btn-sm" style="white-space:nowrap;">+ Tengo</button>
         </form>
-        <div class="chips" id="pantryQuickChips" style="margin-top:8px; margin-bottom:4px;"></div>
-        <div class="pantry-tags" id="pantryTags"></div>
+        <div class="settings-hint" id="pantryAddHint"></div>
+        <div class="chips" id="pantryQuickChips" style="margin-top:8px; margin-bottom:0;"></div>
+      </div>
+      <div class="card">
+        <div class="pantry-places" id="pantryFilter" role="tablist" aria-label="Dónde está"></div>
+        <div id="pantryList"></div>
       </div>
     </div>
 
