@@ -1989,27 +1989,40 @@
       if (hasRecipe) row.querySelector('.entry-title').onclick = () => openRecipeDetail(item.recipeId);
     }
 
-    row.querySelector('button').onclick = () => {
-      const deletedSnapshot = { ...item };
-      delete data.calendar[dateKey][slotKey][id];
-      saveLocal();
-      cloudWrite(`calendar/${dateKey}/${slotKey}/${id}`, 'DELETE');
-      if (slotKey === 'tareas') removeTaskReminder(id, deletedSnapshot);
-
-      if (isOtherUsersEntry(deletedSnapshot)) {
-        emitNotification({
-          kind: slotKey === 'tareas' ? 'task_deleted' : 'meal_deleted',
-          title: slotKey === 'tareas' ? deletedSnapshot.text : deletedSnapshot.title,
-          date: dateKey,
-          slot: slotKey,
-          targetAuthor: deletedSnapshot.author || '',
-          targetClientId: deletedSnapshot.authorClientId || ''
-        });
-      }
-
-      renderCalendar();
-    };
+    row.querySelector('button[title="Eliminar"]').onclick = () => deleteCalendarEntries([{ dateKey, slotKey, id }]);
     return row;
+  }
+
+  // Borra comidas o tareas del calendario (con «Deshacer» y aviso a la familia si eran de otra persona).
+  function deleteCalendarEntries(list) {
+    const removed = [];
+    list.forEach(({ dateKey, slotKey, id }) => {
+      const item = data.calendar[dateKey]?.[slotKey]?.[id];
+      if (!item) return;
+      const snapshot = { ...item };
+      delete data.calendar[dateKey][slotKey][id];
+      cloudWrite(`calendar/${dateKey}/${slotKey}/${id}`, 'DELETE');
+      if (slotKey === 'tareas') removeTaskReminder(id, snapshot);
+      removed.push({ dateKey, slotKey, id, item: snapshot });
+    });
+    if (!removed.length) return;
+    saveLocal();
+
+    const first = removed[0];
+    if (isOtherUsersEntry(first.item)) {
+      emitNotification({
+        kind: first.slotKey === 'tareas' ? 'task_deleted' : 'meal_deleted',
+        title: first.slotKey === 'tareas' ? first.item.text : first.item.title,
+        date: first.dateKey,
+        slot: first.slotKey,
+        targetAuthor: first.item.author || '',
+        targetClientId: first.item.authorClientId || ''
+      });
+    }
+
+    renderCalendar();
+    const name = first.slotKey === 'tareas' ? first.item.text : first.item.title;
+    showUndoPopup(removed.length === 1 ? `🗑️ "${name}" borrado` : `🗑️ ${removed.length} borrados`, undoCalendarDelete(removed));
   }
 
   function renderSlotDotsHtml(dateKey) {
@@ -2312,7 +2325,8 @@
     document.getElementById('undoBar').classList.remove('show');
   }
 
-  function showUndoPopup(deletedEntries, label) {
+  // Muestra «Deshacer» unos segundos. restore() vuelve a poner lo borrado (datos, nube y pantalla).
+  function showUndoPopup(label, restore, seconds = 5) {
     if (undoState?.timer) clearTimeout(undoState.timer);
     const bar = document.getElementById('undoBar');
     const msgEl = document.getElementById('undoMsg');
@@ -2321,26 +2335,58 @@
     msgEl.textContent = label;
     prog.style.animation = 'none';
     void prog.offsetWidth;
-    prog.style.animation = 'undoShrink 4s linear forwards';
+    prog.style.animation = `undoShrink ${seconds}s linear forwards`;
 
     bar.classList.add('show');
     undoState = {
-      items: deletedEntries,
-      timer: setTimeout(hideUndoPopup, 4000)
+      restore,
+      timer: setTimeout(hideUndoPopup, seconds * 1000)
     };
   }
 
   document.getElementById('btnUndoDelete').onclick = () => {
-    if (!undoState || !undoState.items.length) return;
-    undoState.items.forEach(({ id, item }) => {
-      data.shopping[id] = item;
-      cloudWrite(`shopping/${id}`, 'PUT', item);
-    });
-    saveLocal();
+    if (!undoState || typeof undoState.restore !== 'function') return;
+    const restore = undoState.restore;
     hideUndoPopup();
-    renderShopping();
+    restore();
+    saveLocal();
     toast('↩️ Eliminación deshecha');
   };
+
+  // Deshacer el borrado de artículos de la compra.
+  function undoShoppingDelete(items) {
+    return () => {
+      items.forEach(({ id, item }) => {
+        data.shopping[id] = item;
+        cloudWrite(`shopping/${id}`, 'PUT', item);
+      });
+      renderShopping();
+    };
+  }
+
+  // Deshacer el borrado de algo del inventario (cooked | pantry | cookable).
+  function undoInventoryDelete(kind, id, item) {
+    return () => {
+      data.inventory[kind][id] = item;
+      cloudWrite(`inventory/${kind}/${id}`, 'PUT', item);
+      renderInventory();
+    };
+  }
+
+  // Deshacer el borrado de comidas o tareas del calendario: [{ dateKey, slotKey, id, item }].
+  function undoCalendarDelete(entries) {
+    return () => {
+      entries.forEach(({ dateKey, slotKey, id, item }) => {
+        data.calendar[dateKey] = data.calendar[dateKey] || {};
+        data.calendar[dateKey][slotKey] = data.calendar[dateKey][slotKey] || {};
+        if (slotKey === 'tareas') { item.recordatorio = null; item.recordatorioFecha = null; }
+        data.calendar[dateKey][slotKey][id] = item;
+        cloudWrite(`calendar/${dateKey}/${slotKey}/${id}`, 'PUT', item);
+        if (slotKey === 'tareas') syncTaskReminder(dateKey, id, item);
+      });
+      renderCalendar();
+    };
+  }
 
   // ---------------- RENDER LISTA DE LA COMPRA ----------------
   // Artículos que se acaban de marcar como comprados: se quedan un instante
@@ -2587,7 +2633,7 @@
           saveLocal();
           cloudWrite(`shopping/${id}`, 'DELETE');
           renderShopping();
-          showUndoPopup([{ id, item: snapshot }], `🗑️ "${snapshot.text}" eliminado`);
+          showUndoPopup(`🗑️ "${snapshot.text}" eliminado`, undoShoppingDelete([{ id, item: snapshot }]));
         }, 210);
       } else {
         row.style.transform = 'translateX(0)';
@@ -2679,7 +2725,7 @@
     if (!deletedBatch.length) return;
     saveLocal();
     renderShopping();
-    showUndoPopup(deletedBatch, `🗑️ ${deletedBatch.length} comprados eliminados`);
+    showUndoPopup(`🗑️ ${deletedBatch.length} comprados eliminados`, undoShoppingDelete(deletedBatch));
   };
 
   // ---------------- RENDER INVENTARIO ----------------
@@ -2727,14 +2773,17 @@
           </div>
         `;
         row.querySelector('[data-act="minus"]').onclick = () => {
+          const before = { ...c };
           c.portions = (Number(c.portions) || 1) - 1;
           if (c.portions <= 0) {
             delete data.inventory.cooked[id];
             cloudWrite(`inventory/cooked/${id}`, 'DELETE');
-            toast(`"${c.title}" terminado`);
-          } else {
-            cloudWrite(`inventory/cooked/${id}`, 'PATCH', { portions: c.portions });
+            saveLocal();
+            renderInventory();
+            showUndoPopup(`🍽️ "${c.title}" terminado`, undoInventoryDelete('cooked', id, before));
+            return;
           }
+          cloudWrite(`inventory/cooked/${id}`, 'PATCH', { portions: c.portions });
           saveLocal();
           renderInventory();
         };
@@ -2746,10 +2795,12 @@
         };
         row.querySelector('[data-act="sched"]').onclick = () => openQuickScheduleModal(c.title, c.recipeId || '');
         row.querySelector('[data-act="del"]').onclick = () => {
+          const snapshot = { ...c };
           delete data.inventory.cooked[id];
           saveLocal();
           cloudWrite(`inventory/cooked/${id}`, 'DELETE');
           renderInventory();
+          showUndoPopup(`🗑️ "${c.title}" borrado`, undoInventoryDelete('cooked', id, snapshot));
         };
         cookedEl.appendChild(row);
       });
@@ -2776,12 +2827,14 @@
     pantryEntries.forEach(([id, p]) => {
       const tag = document.createElement('span');
       tag.className = 'pantry-tag';
-      tag.innerHTML = `${esc(p.name)} <button type="button" title="Quitar">✕</button>`;
+      tag.innerHTML = `${esc(p.name)} <button type="button" title="Quitar" aria-label="Quitar ${esc(p.name)}">✕</button>`;
       tag.querySelector('button').onclick = () => {
+        const snapshot = { ...p };
         delete data.inventory.pantry[id];
         saveLocal();
         cloudWrite(`inventory/pantry/${id}`, 'DELETE');
         renderInventory();
+        showUndoPopup(`🥦 "${p.name}" quitado de En casa`, undoInventoryDelete('pantry', id, snapshot));
       };
       tagsEl.appendChild(tag);
     });
@@ -2883,10 +2936,12 @@
       };
       row.querySelector('[data-act="sched"]').onclick = () => openQuickScheduleModal(item.title, '');
       row.querySelector('[data-act="del"]').onclick = () => {
+        const snapshot = { ...item };
         delete data.inventory.cookable[id];
         saveLocal();
         cloudWrite(`inventory/cookable/${id}`, 'DELETE');
         renderInventory();
+        showUndoPopup(`🗑️ "${item.title}" borrado`, undoInventoryDelete('cookable', id, snapshot));
       };
       cookEl.appendChild(row);
     });
