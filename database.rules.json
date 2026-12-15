@@ -76,6 +76,11 @@
             "$otro": { ".validate": false }
           },
           "notifications": { ".validate": true },
+          "categorias": {
+            "$producto": {
+              ".validate": "$producto.length <= 60 && newData.isString() && newData.val().length <= 40"
+            }
+          },
           "$otro": { ".validate": false }
         }
       }

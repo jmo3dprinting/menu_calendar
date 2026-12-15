@@ -710,6 +710,7 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
 }
 /* Artículo recién marcado como comprado: destello verde antes de moverse */
 .shop-item { transition: background-color 0.18s ease; }
+.shop-item .entry-main { cursor: pointer; }
 .shop-swipe-wrap.marking { border-color: var(--green); }
 .shop-swipe-wrap.marking .shop-item {
   background: var(--green-soft);

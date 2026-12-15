@@ -256,8 +256,34 @@
     return null;
   }
 
+  // Sección aprendida: si la familia ya puso este producto en otra sección, se recuerda (data.categorias).
+  function catKey(name) {
+    return productWords(name).join(' ').slice(0, 60);
+  }
+  function learnedShopCat(name) {
+    const key = catKey(name);
+    const cat = key && data.categorias ? data.categorias[key] : null;
+    return cat && SHOP_AISLES.some(a => a.name === cat) ? cat : null;
+  }
+  function learnShopCat(name, cat) {
+    const key = catKey(name);
+    if (!key || !SHOP_AISLES.some(a => a.name === cat)) return;
+    data.categorias = data.categorias || {};
+    if (cat === (detectShopCat(name) || '📦 Otros')) {
+      // Coincide con lo que la app ya adivina: no hace falta recordarlo.
+      if (!data.categorias[key]) return;
+      delete data.categorias[key];
+      cloudWrite(`categorias/${key}`, 'DELETE');
+    } else {
+      if (data.categorias[key] === cat) return;
+      data.categorias[key] = cat;
+      cloudWrite(`categorias/${key}`, 'PUT', cat);
+    }
+    saveLocal();
+  }
+
   function guessShopCat(ingName) {
-    return detectShopCat(ingName) || '📦 Otros';
+    return learnedShopCat(ingName) || detectShopCat(ingName) || '📦 Otros';
   }
 
   // Ingredientes estructurados
@@ -366,6 +392,7 @@
     data.inventory.pantry = data.inventory.pantry || {};
     data.inventory.cookable = data.inventory.cookable || {};
     data.notifications = data.notifications || {};
+    data.categorias = data.categorias || {};
   }
 
   // Captura de clics accidental tras deslizar
@@ -2839,7 +2866,57 @@
     row.addEventListener('pointerup', finishSwipe);
     row.addEventListener('pointercancel', finishSwipe);
 
+    // Pulsar el artículo (sin deslizar) abre la ventana para cambiar nombre, cantidad o sección.
+    wrap.querySelector('.entry-main').addEventListener('click', () => {
+      if (Math.abs(dx) > 6 || shopMarking.has(id)) return;
+      openEditShopItemModal(id);
+    });
+
     return wrap;
+  }
+
+  function openEditShopItemModal(id, skipHistory = false) {
+    const item = data.shopping[id];
+    if (!item) return;
+    const currentCat = item.cat || '📦 Otros';
+    openModal(`
+      <div class="modal-head">
+        <h2>✏️ Editar artículo</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <form id="editShopForm">
+        <label style="margin-top:0;">Artículo</label>
+        <input type="text" id="editShopText" value="${esc(item.text)}" maxlength="200" required />
+        <label>Cantidad</label>
+        <input type="text" id="editShopQty" value="${esc(item.qty || '')}" maxlength="60" placeholder="Opcional" />
+        <label>Sección del súper</label>
+        <select id="editShopCat">
+          ${SHOP_AISLES.map(a => `<option value="${esc(a.name)}" ${a.name === currentCat ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
+        </select>
+        <div class="settings-hint">Si cambias la sección, la app la recordará para la próxima vez.</div>
+        <div style="margin-top:16px;">
+          <button type="submit" class="btn btn-primary btn-block">Guardar</button>
+        </div>
+      </form>
+    `, { skipHistory, onRestore: () => openEditShopItemModal(id, true) });
+
+    document.getElementById('editShopForm').onsubmit = (e) => {
+      e.preventDefault();
+      const it = data.shopping[id];
+      if (!it) { closeModal(); return; }
+      const text = document.getElementById('editShopText').value.trim().slice(0, 200);
+      if (!text) return;
+      const qty = document.getElementById('editShopQty').value.trim().slice(0, 60);
+      const cat = document.getElementById('editShopCat').value;
+      const changes = { text, qty, cat };
+      Object.assign(it, changes);
+      cloudWrite(`shopping/${id}`, 'PATCH', changes);
+      if (cat !== currentCat) learnShopCat(text, cat);
+      saveLocal();
+      closeModal();
+      renderShopping();
+      toast('Artículo guardado');
+    };
   }
 
   const shopInputEl = document.getElementById('shopInput');
@@ -2874,7 +2951,7 @@
     }
     if (shopCatManualOverride) return;
 
-    const detected = detectShopCat(val);
+    const detected = learnedShopCat(val) || detectShopCat(val);
     if (detected) {
       shopCatEl.value = detected;
       autoCatBadgeEl.classList.add('visible');
@@ -2892,6 +2969,8 @@
     const finalCat = shopCatManualOverride ? shopCatEl.value : guessShopCat(text);
     const qty = document.getElementById('shopQty').value.trim();
     const res = addShoppingItem(text, qty, finalCat);
+    // Si se eligió la sección a mano, se recuerda para la próxima vez.
+    if (shopCatManualOverride && res.status === 'added') learnShopCat(text, finalCat);
     saveLocal();
     if (res.status === 'dup') toast(`«${res.item.text}» ya estaba en la lista`);
     else if (res.status === 'updated') toast(`«${res.item.text}» ya estaba: ahora ${res.item.qty}`);
