@@ -893,6 +893,17 @@
     if (typeof firebase === 'undefined' || !conf.apiKey || !conf.databaseURL) return null;
     try {
       const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(conf);
+      // App Check (opcional): solo si hay clave de reCAPTCHA en firebase-config.js.
+      if (window.NC_APPCHECK_KEY && typeof firebase.appCheck === 'function') {
+        try {
+          const provider = firebase.appCheck.ReCaptchaV3Provider
+            ? new firebase.appCheck.ReCaptchaV3Provider(window.NC_APPCHECK_KEY)
+            : window.NC_APPCHECK_KEY;
+          firebase.appCheck(app).activate(provider, true);
+        } catch (e) {
+          console.warn('App Check no se pudo activar', e);
+        }
+      }
       return { app, db: firebase.database(app), auth: firebase.auth(app), conf };
     } catch (e) {
       console.warn('Firebase no disponible', e);
