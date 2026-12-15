@@ -606,6 +606,11 @@
           icon: '✏️',
           text: `${actor} cambió ${ownerText}: "${n.title}" (${formatShortDateKey(n.date)}${slotLabel ? ' · ' + slotLabel : ''})`
         };
+      case 'week_copied':
+        return {
+          icon: '📋',
+          text: `${actor} repitió el menú en la semana del ${n.title}`
+        };
       default:
         return { icon: '🔔', text: `${actor} actualizó el calendario` };
     }
@@ -2110,8 +2115,155 @@
     const editBtn = row.querySelector('button[title="Editar"]');
     if (editBtn) editBtn.onclick = () => openEditEntryModal(dateKey, slotKey, id);
 
-    row.querySelector('button[title="Eliminar"]').onclick = () => deleteCalendarEntries([{ dateKey, slotKey, id }]);
+    row.querySelector('button[title="Eliminar"]').onclick = () => {
+      const later = slotKey === 'tareas' && item.serie ? findSerie(item.serie, dateKey) : [];
+      if (later.length > 1) openDeleteSerieModal(dateKey, id, later);
+      else deleteCalendarEntries([{ dateKey, slotKey, id }]);
+    };
     return row;
+  }
+
+  // ---------------- TAREAS QUE SE REPITEN ----------------
+  // Cada repetición es una tarea normal con el mismo «serie», así se puede tachar o mover una sola.
+  const REPEAT_OPTIONS = { no: 'No se repite', dia: 'Cada día', semana: 'Cada semana', '2semanas': 'Cada 2 semanas', mes: 'Cada mes' };
+  const MAX_REPEATS = 100;
+
+  function addMonthsKey(dateKey, months) {
+    const d = parseDateKey(dateKey);
+    const day = d.getDate();
+    d.setDate(1);
+    d.setMonth(d.getMonth() + months);
+    d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+    return toDateKey(d);
+  }
+
+  function repeatDates(startKey, repeat, untilKey) {
+    const until = untilKey && untilKey >= startKey ? untilKey : addMonthsKey(startKey, 3);
+    const out = [];
+    const start = parseDateKey(startKey);
+    for (let i = 0; out.length < MAX_REPEATS; i++) {
+      let d;
+      if (repeat === 'mes') {
+        d = new Date(start.getFullYear(), start.getMonth() + i, start.getDate());
+        if (d.getDate() !== start.getDate()) { if (i > MAX_REPEATS * 2) break; continue; } // 31 en meses de 30: se salta
+      } else {
+        const step = repeat === 'dia' ? 1 : repeat === 'semana' ? 7 : 14;
+        d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i * step);
+      }
+      const key = toDateKey(d);
+      if (key > until) break;
+      out.push(key);
+    }
+    return out;
+  }
+
+  // Esta tarea y las siguientes de la misma serie (por fecha).
+  function findSerie(serie, fromKey) {
+    const out = [];
+    Object.keys(data.calendar).sort().forEach(day => {
+      if (day < fromKey) return;
+      Object.entries(data.calendar[day]?.tareas || {}).forEach(([id, item]) => {
+        if (item && item.serie === serie) out.push({ dateKey: day, slotKey: 'tareas', id, item });
+      });
+    });
+    return out;
+  }
+
+  // Para «Editar»: si se marca «aplicar también a las siguientes», todas; si no, solo esta.
+  function getSerieTargets(dateKey, id, item) {
+    const all = document.getElementById('editSerieAll');
+    if (item.serie && all && all.checked) return findSerie(item.serie, dateKey);
+    return [{ dateKey, id, item }];
+  }
+
+  function openDeleteSerieModal(dateKey, id, later, skipHistory = false) {
+    const item = later.find(t => t.id === id)?.item;
+    if (!item) return;
+    openModal(`
+      <div class="modal-head">
+        <h2>🔁 Borrar tarea que se repite</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <p style="margin-top:0;"><strong>${esc(item.text)}</strong> · ${esc(formatShortDateKey(dateKey))}</p>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <button type="button" class="btn btn-ghost btn-block" id="btnDelOne">Solo esta</button>
+        <button type="button" class="btn btn-danger btn-block" id="btnDelLater">Esta y las siguientes (${later.length})</button>
+      </div>
+    `, { skipHistory, onRestore: () => openDeleteSerieModal(dateKey, id, findSerie(item.serie, dateKey), true) });
+    document.getElementById('btnDelOne').onclick = () => { closeModal(); deleteCalendarEntries([{ dateKey, slotKey: 'tareas', id }]); };
+    document.getElementById('btnDelLater').onclick = () => { closeModal(); deleteCalendarEntries(later); };
+  }
+
+  // «Repetir semana»: copia las comidas (y si se quiere, las tareas) a la semana siguiente.
+  function openCopyWeekModal(skipHistory = false) {
+    const from = weekRange(state.weekOffset);
+    const to = weekRange(state.weekOffset + 1);
+    const fmt = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' });
+    const range = (days) => `${fmt.format(parseDateKey(days[0]))} – ${fmt.format(parseDateKey(days[6]))}`;
+    let meals = 0, tasks = 0, targetBusy = 0;
+    from.forEach(day => {
+      ['desayuno', 'comida', 'cena'].forEach(s => { meals += Object.keys(data.calendar[day]?.[s] || {}).length; });
+      tasks += Object.values(data.calendar[day]?.tareas || {}).filter(t => t && !t.serie).length;
+    });
+    to.forEach(day => SLOTS.forEach(s => { targetBusy += Object.keys(data.calendar[day]?.[s.key] || {}).length; }));
+
+    openModal(`
+      <div class="modal-head">
+        <h2>📋 Repetir semana</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <p style="margin-top:0;">Copiar <strong>${esc(range(from))}</strong> a la semana del <strong>${esc(range(to))}</strong>.</p>
+      ${meals || tasks ? `
+        <label class="switch-row" style="margin-top:0;">
+          <span style="font-size:0.9rem;">🍽️ Comidas (${meals})</span>
+          <input type="checkbox" id="cwMeals" ${meals ? 'checked' : 'disabled'} />
+        </label>
+        <label class="switch-row">
+          <span style="font-size:0.9rem;">⏰ Tareas (${tasks})</span>
+          <input type="checkbox" id="cwTasks" ${tasks ? '' : 'disabled'} />
+        </label>
+        ${targetBusy ? `<p class="settings-hint">La semana siguiente ya tiene ${targetBusy} ${targetBusy === 1 ? 'cosa' : 'cosas'}: no se borran, lo copiado se añade.</p>` : ''}
+        <p class="settings-hint">Las tareas que ya se repiten solas no se copian.</p>
+        <button type="button" class="btn btn-primary btn-block" id="btnCopyWeekGo" style="margin-top:12px;">Copiar a la semana siguiente</button>
+      ` : '<div class="empty-msg">Esta semana está vacía: no hay nada que copiar.</div>'}
+    `, { skipHistory, onRestore: () => openCopyWeekModal(true) });
+
+    const go = document.getElementById('btnCopyWeekGo');
+    if (!go) return;
+    go.onclick = () => {
+      const withMeals = document.getElementById('cwMeals').checked;
+      const withTasks = document.getElementById('cwTasks').checked;
+      const updates = {};
+      const newTasks = [];
+      from.forEach((day, i) => {
+        const target = to[i];
+        SLOTS.forEach(s => {
+          const isTask = s.key === 'tareas';
+          if ((isTask && !withTasks) || (!isTask && !withMeals)) return;
+          Object.values(data.calendar[day]?.[s.key] || {}).forEach(item => {
+            if (!item || (isTask && item.serie)) return;
+            const id = uid();
+            const copy = isTask
+              ? { text: item.text, time: item.time || '', avisar: item.avisar !== false, done: false, author: cfg.userName || 'Yo', authorClientId: MY_CLIENT_ID }
+              : { title: item.title, recipeId: item.recipeId || '', author: cfg.userName || 'Yo', authorClientId: MY_CLIENT_ID };
+            data.calendar[target] = data.calendar[target] || {};
+            data.calendar[target][s.key] = data.calendar[target][s.key] || {};
+            data.calendar[target][s.key][id] = copy;
+            updates[`calendar/${target}/${s.key}/${id}`] = copy;
+            if (isTask) newTasks.push([target, id, copy]);
+          });
+        });
+      });
+      const n = Object.keys(updates).length;
+      if (!n) { closeModal(); return; }
+      saveLocal();
+      cloudWrite('', 'PATCH', updates);
+      newTasks.forEach(([day, id, t]) => syncTaskReminder(day, id, t));
+      emitNotification({ kind: 'week_copied', title: range(to), date: to[0], slot: '', targetAuthor: '', targetClientId: '' });
+      closeModal();
+      shiftWeek(1);
+      toast(`📋 ${n} ${n === 1 ? 'cosa copiada' : 'cosas copiadas'} a la semana siguiente`, 3500);
+    };
   }
 
   // Borra comidas o tareas del calendario (con «Deshacer» y aviso a la familia si eran de otra persona).
@@ -2186,6 +2338,14 @@
       const timeEl = document.getElementById('editTime');
       const avisarRow = document.getElementById('editAvisarRow');
       timeEl.oninput = () => { avisarRow.style.display = (timeEl.value && isCloudEnabled()) ? 'flex' : 'none'; };
+      const later = item.serie ? findSerie(item.serie, dateKey) : [];
+      if (later.length > 1) {
+        document.getElementById('editSerieWrap').innerHTML = `
+          <label class="switch-row" style="margin-top:10px;">
+            <span style="font-size:0.85rem;">🔁 Cambiar también las siguientes (${later.length - 1})</span>
+            <input type="checkbox" id="editSerieAll" checked />
+          </label>`;
+      }
     } else {
       const linkedWrap = document.getElementById('editLinkedWrap');
       const renderLinked = () => {
@@ -2615,6 +2775,7 @@
   }
 
   document.getElementById('btnWeekShop').onclick = () => openWeekShoppingModal(state.weekOffset);
+  document.getElementById('btnCopyWeek').onclick = () => openCopyWeekModal();
   document.getElementById('btnShopFromMenu').onclick = () => openWeekShoppingModal(0);
 
   document.getElementById('btnShareWeek').onclick = async () => {
@@ -3726,6 +3887,18 @@
             <span style="font-size:0.85rem;">🔔 Avisar a la familia a esa hora</span>
             <input type="checkbox" id="calTaskAvisar" checked />
           </label>
+          <div class="row-gap" style="align-items:flex-end;">
+            <div style="flex:1;">
+              <label>🔁 Repetir</label>
+              <select id="calTaskRepeat">
+                ${Object.entries(REPEAT_OPTIONS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}
+              </select>
+            </div>
+            <div style="flex:1;" id="calTaskUntilWrap" hidden>
+              <label>Hasta el</label>
+              <input type="date" id="calTaskUntil" min="${esc(dateKey)}" value="${esc(addMonthsKey(dateKey, 3))}" />
+            </div>
+          </div>
           <div style="margin-top:16px;">
             <button type="submit" class="btn btn-primary btn-block">Guardar en el calendario</button>
           </div>
@@ -3738,30 +3911,43 @@
       const taskTimeEl = document.getElementById('calTaskTime');
       const avisarRow = document.getElementById('calTaskAvisarRow');
       taskTimeEl.oninput = () => { avisarRow.style.display = (taskTimeEl.value && isCloudEnabled()) ? 'flex' : 'none'; };
+      const repeatEl = document.getElementById('calTaskRepeat');
+      repeatEl.onchange = () => { document.getElementById('calTaskUntilWrap').hidden = repeatEl.value === 'no'; };
 
       document.getElementById('calAddForm').onsubmit = (e) => {
         e.preventDefault();
         const text = document.getElementById('calTaskText').value.trim();
         if (!text) return;
-        const id = uid();
-        data.calendar[dateKey] = data.calendar[dateKey] || {};
-        data.calendar[dateKey][slotKey] = data.calendar[dateKey][slotKey] || {};
-        const entry = {
-          text,
-          time: document.getElementById('calTaskTime').value,
-          avisar: document.getElementById('calTaskAvisar').checked,
-          done: false,
-          author: cfg.userName || 'Yo',
-          authorClientId: MY_CLIENT_ID
-        };
-        data.calendar[dateKey][slotKey][id] = entry;
+        const repeat = repeatEl.value;
+        const days = repeat === 'no' ? [dateKey] : repeatDates(dateKey, repeat, document.getElementById('calTaskUntil').value);
+        const serie = days.length > 1 ? uid() : '';
+        const updates = {};
+        const created = [];
+        days.forEach(day => {
+          const id = uid();
+          const entry = {
+            text,
+            time: document.getElementById('calTaskTime').value,
+            avisar: document.getElementById('calTaskAvisar').checked,
+            done: false,
+            author: cfg.userName || 'Yo',
+            authorClientId: MY_CLIENT_ID
+          };
+          if (serie) { entry.serie = serie; entry.repite = repeat; }
+          data.calendar[day] = data.calendar[day] || {};
+          data.calendar[day].tareas = data.calendar[day].tareas || {};
+          data.calendar[day].tareas[id] = entry;
+          updates[`calendar/${day}/tareas/${id}`] = entry;
+          created.push([day, id, entry]);
+        });
         saveLocal();
-        cloudWrite(`calendar/${dateKey}/${slotKey}/${id}`, 'PUT', entry);
-        syncTaskReminder(dateKey, id, entry);
+        if (created.length === 1) cloudWrite(`calendar/${dateKey}/tareas/${created[0][1]}`, 'PUT', created[0][2]);
+        else cloudWrite('', 'PATCH', updates);
+        created.forEach(([day, id, entry]) => syncTaskReminder(day, id, entry));
 
         emitNotification({
           kind: 'task_created',
-          title: text,
+          title: created.length > 1 ? `${text} (🔁 ${REPEAT_OPTIONS[repeat].toLowerCase()})` : text,
           date: dateKey,
           slot: 'tareas',
           targetAuthor: '',
@@ -3770,7 +3956,7 @@
 
         closeModal();
         renderCalendar();
-        toast('Añadido al calendario');
+        toast(created.length > 1 ? `🔁 Añadida ${created.length} veces, hasta el ${new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'long' }).format(parseDateKey(created[created.length - 1][0]))}` : 'Añadido al calendario');
       };
       return;
     }
