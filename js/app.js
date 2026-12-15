@@ -2260,12 +2260,18 @@
       const finish = setTimeout(() => {
         shopMarking.delete(id);
         const item = data.shopping && data.shopping[id];
+        let addedName = '';
         if (item && !item.done) {
           item.done = true;
+          addedName = addBoughtToPantry(id, item);
           saveLocal();
           cloudWrite(`shopping/${id}`, 'PATCH', { done: true });
         }
         renderShopping();
+        if (addedName) {
+          renderInventory();
+          toast(`🥦 ${addedName} añadido a En casa`);
+        }
       }, SHOP_MARK_COLLAPSE_MS);
       shopMarking.set(id, finish);
     }, SHOP_MARK_FLASH_MS);
@@ -2372,9 +2378,14 @@
         return;
       }
       item.done = e.target.checked;
+      const removed = !item.done && removeUnboughtFromPantry(id);
       saveLocal();
       cloudWrite(`shopping/${id}`, 'PATCH', { done: item.done });
       renderShopping();
+      if (removed) {
+        renderInventory();
+        toast('↩️ Movido a pendiente y quitado de En casa');
+      }
     };
 
     let startX = 0, startY = 0, dx = 0;
@@ -2450,10 +2461,14 @@
         row.style.transform = 'translateX(105%)';
         setTimeout(() => {
           item.done = !item.done;
+          const addedName = item.done ? addBoughtToPantry(id, item) : '';
+          const removed = !item.done && removeUnboughtFromPantry(id);
           saveLocal();
           cloudWrite(`shopping/${id}`, 'PATCH', { done: item.done });
           renderShopping();
-          toast(item.done ? '✓ Marcado como comprado' : '↩️ Movido a pendiente');
+          if (addedName || removed) renderInventory();
+          if (item.done) toast(addedName ? `✓ Comprado · 🥦 ${addedName} a En casa` : '✓ Marcado como comprado');
+          else toast(removed ? '↩️ Movido a pendiente y quitado de En casa' : '↩️ Movido a pendiente');
         }, 190);
       } else if (dx <= -threshold) {
         bg.style.backgroundColor = '#dc2626';
@@ -2630,13 +2645,13 @@
     }
 
     const pantryEntries = Object.entries(data.inventory.pantry || {});
-    const pantryNamesNorm = pantryEntries.map(([, p]) => stemEs(norm(p.name)));
+    const pantryNames = pantryEntries.map(([, p]) => p?.name || '').filter(Boolean);
     document.getElementById('cntInvPantry').textContent = pantryEntries.length;
 
     const quickEl = document.getElementById('pantryQuickChips');
     quickEl.innerHTML = '';
     QUICK_PANTRY.forEach(qName => {
-      const exists = pantryNamesNorm.includes(stemEs(norm(qName)));
+      const exists = pantryNames.some(n => sameProduct(n, qName));
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'chip' + (exists ? ' active' : '');
@@ -2667,16 +2682,16 @@
 
     if (recEntries.length === 0) {
       autoEl.innerHTML = '<div class="empty-msg">Añade recetas en la pestaña Recetas para calcular cuáles puedes cocinar.</div>';
-    } else if (pantryNamesNorm.length === 0) {
+    } else if (pantryNames.length === 0) {
       autoEl.innerHTML = '<div class="empty-msg">Marca en "🥦 En casa" los ingredientes que tienes para ver qué recetas puedes cocinar.</div>';
     } else {
       scored = recEntries.map(([id, r]) => {
-        const ings = (r.ingredients || []).filter(i => !/^(sal|agua|pimienta|aceite)/i.test(norm(getIngName(i))));
+        const ings = (r.ingredients || []).filter(i => !/^(sal|agua|pimienta|aceite)\b/i.test(norm(getIngName(i))));
         const missing = [];
         let matched = 0;
         ings.forEach(ing => {
-          const lNorm = norm(getIngName(ing));
-          const hit = pantryNamesNorm.some(p => p.length >= 2 && lNorm.includes(p));
+          const ingName = getIngName(ing);
+          const hit = pantryNames.some(n => sameProduct(n, ingName));
           if (hit) matched++;
           else missing.push(ing);
         });
@@ -2764,12 +2779,71 @@
     });
   }
 
+  // ---------------- INVENTARIO DINÁMICO ----------------
+  // Comparar productos por palabras: «Huevos» = «Huevo», «Tomate» ⊂ «Tomates maduros»,
+  // pero «Leche entera» ≠ «Leche desnatada» y «Pan» ≠ «Panceta».
+  const PRODUCT_STOPWORDS = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'con', 'sin', 'y', 'e', 'en', 'a', 'al', 'para', 'un', 'una', 'unos', 'unas']);
+
+  function productKey(word) {
+    let w = stemEs(word);
+    if (w.length > 3 && /[aeo]$/.test(w)) w = w.slice(0, -1);
+    return w;
+  }
+
+  function productWords(name) {
+    return norm(name).split(/[^a-z0-9]+/)
+      .filter(w => w && !/^\d/.test(w) && !PRODUCT_STOPWORDS.has(w))
+      .map(productKey);
+  }
+
+  // Mismo producto si todas las palabras del nombre más corto están en el más largo.
+  function sameProduct(a, b) {
+    const wa = new Set(productWords(a));
+    const wb = new Set(productWords(b));
+    if (!wa.size || !wb.size) return false;
+    const [small, big] = wa.size <= wb.size ? [wa, wb] : [wb, wa];
+    for (const w of small) if (!big.has(w)) return false;
+    return true;
+  }
+
+  function findPantryMatches(name) {
+    return Object.entries(data.inventory.pantry || {}).filter(([, p]) => p && sameProduct(p.name, name));
+  }
+
+  // Al marcar un artículo como comprado: entra en «En casa» (salvo Hogar y repetidos).
+  // Devuelve el nombre añadido o '' si no se ha añadido nada.
+  function addBoughtToPantry(shopId, item) {
+    const name = String(item?.text || '').trim();
+    if (!name) return '';
+    if ((item.cat || guessShopCat(name)) === '🧼 Hogar') return '';
+    if (findPantryMatches(name).length) return '';
+    const id = uid();
+    const p = { name, author: cfg.userName || 'Yo', addedAt: Date.now(), fromShop: shopId };
+    data.inventory.pantry[id] = p;
+    cloudWrite(`inventory/pantry/${id}`, 'PUT', p);
+    return name;
+  }
+
+  // Al devolver un artículo a pendiente: se quita de «En casa» si entró por esa compra.
+  function removeUnboughtFromPantry(shopId) {
+    let removed = false;
+    Object.entries(data.inventory.pantry || {}).forEach(([pid, p]) => {
+      if (p && p.fromShop === shopId) {
+        delete data.inventory.pantry[pid];
+        cloudWrite(`inventory/pantry/${pid}`, 'DELETE');
+        removed = true;
+      }
+    });
+    return removed;
+  }
+
   function toggleQuickPantry(name) {
-    const targetStem = stemEs(norm(name));
-    const existing = Object.entries(data.inventory.pantry).find(([, p]) => stemEs(norm(p.name)) === targetStem);
-    if (existing) {
-      delete data.inventory.pantry[existing[0]];
-      cloudWrite(`inventory/pantry/${existing[0]}`, 'DELETE');
+    const existing = findPantryMatches(name);
+    if (existing.length) {
+      existing.forEach(([pid]) => {
+        delete data.inventory.pantry[pid];
+        cloudWrite(`inventory/pantry/${pid}`, 'DELETE');
+      });
     } else {
       const id = uid();
       const item = { name, author: cfg.userName || 'Yo' };
@@ -2785,9 +2859,7 @@
     const raw = document.getElementById('pantryInput').value.trim();
     if (!raw) return;
     raw.split(',').map(s => s.trim()).filter(Boolean).forEach(name => {
-      const st = stemEs(norm(name));
-      const exists = Object.values(data.inventory.pantry).some(p => stemEs(norm(p.name)) === st);
-      if (!exists) {
+      if (!findPantryMatches(name).length) {
         const id = uid();
         const item = { name, author: cfg.userName || 'Yo' };
         data.inventory.pantry[id] = item;
@@ -3325,6 +3397,7 @@
             <input type="number" id="cookedPortions" value="2" min="1" max="30" required />
           </div>
         </div>
+        <div id="cookedUsedWrap"></div>
         <div style="margin-top:16px;">
           <button type="submit" class="btn btn-primary btn-block">Guardar en platos hechos</button>
         </div>
@@ -3335,11 +3408,41 @@
     });
 
     const sel = document.getElementById('cookedRecPick');
+
+    // «¿Se ha terminado algo?»: ingredientes de la receta que están en «En casa», sin marcar.
+    const usedWrap = document.getElementById('cookedUsedWrap');
+    const renderUsedIngredients = (recId) => {
+      const r = recId && data.recipes[recId];
+      const ingNames = r ? (r.ingredients || []).map(getIngName).filter(Boolean) : [];
+      const hits = Object.entries(data.inventory.pantry || {})
+        .filter(([, p]) => p && ingNames.some(n => sameProduct(p.name, n)));
+      if (!hits.length) {
+        usedWrap.innerHTML = '';
+        return;
+      }
+      usedWrap.innerHTML = `
+        <label style="margin-top:12px;">¿Se ha terminado algo?</label>
+        <p style="margin:0 0 6px; font-size:0.85rem; color:var(--muted);">
+          Marca lo que ya no queda en casa. Lo demás se queda en «🥦 En casa».
+        </p>
+        ${hits.map(([pid, p]) => `
+          <label class="ing-check-row" style="margin:0; font-weight:500; color:var(--text); cursor:pointer;">
+            <div class="row-gap" style="flex:1;">
+              <input type="checkbox" class="check-box used-pick" data-pantry-id="${esc(pid)}" />
+              <span>${esc(p.name)}</span>
+            </div>
+          </label>
+        `).join('')}
+      `;
+    };
+    renderUsedIngredients(sel ? sel.value : recipeId);
+
     if (sel) {
       sel.onchange = () => {
         if (sel.value && data.recipes[sel.value]) {
           document.getElementById('cookedTitle').value = data.recipes[sel.value].title;
         }
+        renderUsedIngredients(sel.value);
       };
     }
 
@@ -3356,12 +3459,21 @@
         author: cfg.userName || 'Yo'
       };
       data.inventory.cooked[id] = item;
+      let usedUp = 0;
+      usedWrap.querySelectorAll('.used-pick:checked').forEach(cb => {
+        const pid = cb.dataset.pantryId;
+        if (data.inventory.pantry[pid]) {
+          delete data.inventory.pantry[pid];
+          cloudWrite(`inventory/pantry/${pid}`, 'DELETE');
+          usedUp++;
+        }
+      });
       saveLocal();
       cloudWrite(`inventory/cooked/${id}`, 'PUT', item);
       emitNotification({ kind: 'cooked_added', title: item.title, portions: item.portions, location: item.location, targetAuthor: '', targetClientId: '' });
       closeModal();
       renderInventory();
-      toast('Guardado en Platos hechos');
+      toast(usedUp ? `Guardado en Platos hechos · ${usedUp} quitado${usedUp === 1 ? '' : 's'} de En casa` : 'Guardado en Platos hechos');
     };
   }
 
