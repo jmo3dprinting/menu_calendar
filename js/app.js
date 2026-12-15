@@ -3087,7 +3087,7 @@
           <label>Hora aproximada (opcional)</label>
           <input type="time" id="calTaskTime" />
           <label class="switch-row" id="calTaskAvisarRow" style="display:none; margin-top:10px;">
-            <span style="font-size:0.85rem;">ðŸ” Avisar a la familia a esa hora</span>
+            <span style="font-size:0.85rem;">🔔 Avisar a la familia a esa hora</span>
             <input type="checkbox" id="calTaskAvisar" checked />
           </label>
           <div style="margin-top:16px;">
