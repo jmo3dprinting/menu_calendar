@@ -5213,6 +5213,7 @@
       await user.reauthenticateWithPopup(provider);
     } catch (err) {
       if (err && err.code === 'auth/user-mismatch') toast('⚠️ Elige la misma cuenta de Google con la que entraste.', 4500);
+      else if (err && err.code === 'auth/popup-blocked') toast('⚠️ El móvil bloqueó la ventana de Google. Permite las ventanas emergentes e inténtalo otra vez.', 5000);
       else if (!(err && (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request'))) toast('⚠️ No se pudo comprobar tu cuenta. ¿Hay internet?', 4000);
       return false;
     }
