@@ -2562,8 +2562,22 @@
     autoCatBadgeEl.classList.remove('visible');
   });
 
+  const shopDupHintEl = document.getElementById('shopDupHint');
+  function updateShopDupHint() {
+    const val = shopInputEl.value.trim();
+    const dup = val ? findPendingShop(val) : null;
+    if (dup) {
+      const s = dup[1];
+      shopDupHintEl.textContent = `⚠️ «${s.text}» ya está en la lista${s.qty ? ` (${s.qty})` : ''}. Si pones cantidad, se sumará.`;
+      shopDupHintEl.hidden = false;
+    } else {
+      shopDupHintEl.hidden = true;
+    }
+  }
+
   shopInputEl.addEventListener('input', () => {
     const val = shopInputEl.value.trim();
+    updateShopDupHint();
     if (!val) {
       shopCatManualOverride = false;
       autoCatBadgeEl.classList.remove('visible');
@@ -2587,22 +2601,17 @@
     if (!text) return;
 
     const finalCat = shopCatManualOverride ? shopCatEl.value : guessShopCat(text);
-    const id = uid();
-    const item = {
-      text,
-      qty: document.getElementById('shopQty').value.trim(),
-      cat: finalCat,
-      done: false,
-      author: cfg.userName || 'Yo'
-    };
-    data.shopping[id] = item;
+    const qty = document.getElementById('shopQty').value.trim();
+    const res = addShoppingItem(text, qty, finalCat);
     saveLocal();
-    cloudWrite(`shopping/${id}`, 'PUT', item);
+    if (res.status === 'dup') toast(`«${res.item.text}» ya estaba en la lista`);
+    else if (res.status === 'updated') toast(`«${res.item.text}» ya estaba: ahora ${res.item.qty}`);
 
     shopInputEl.value = '';
     document.getElementById('shopQty').value = '';
     shopCatManualOverride = false;
     autoCatBadgeEl.classList.remove('visible');
+    updateShopDupHint();
     renderShopping();
   };
 
@@ -2775,17 +2784,16 @@
           row.querySelector('.entry-title').onclick = () => openRecipeDetail(item.id);
           const buyBtn = row.querySelector('[data-act="buy"]');
           if (buyBtn) buyBtn.onclick = () => {
+            let added = 0, already = 0;
             item.missing.forEach(ing => {
               const name = getIngName(ing) || formatIng(ing);
-              const qty = getIngQtyText(ing);
-              const sid = uid();
-              const sItem = { text: name, qty, cat: guessShopCat(name), done: false, author: cfg.userName || 'Yo' };
-              data.shopping[sid] = sItem;
-              cloudWrite(`shopping/${sid}`, 'PUT', sItem);
+              // Pulsar dos veces no repite: lo que ya está pendiente en la lista no se vuelve a añadir.
+              const res = addShoppingItem(name, findPendingShop(name) ? '' : getIngQtyText(ing));
+              if (res.status === 'added') added++; else already++;
             });
             saveLocal();
             renderShopping();
-            toast(`Añadidos ${item.missing.length} ingredientes a la compra`);
+            toast(shopAddSummary(added, already));
           };
           row.querySelector('[data-act="cooked"]').onclick = () => openAddCookedModal(item.r.title, item.id);
           autoEl.appendChild(row);
@@ -2813,10 +2821,13 @@
         </div>
       `;
       row.querySelector('[data-act="done"]').onclick = () => {
-        delete data.inventory.cookable[id];
-        cloudWrite(`inventory/cookable/${id}`, 'DELETE');
-        saveLocal();
-        openAddCookedModal(item.title, '');
+        // Solo se quita de la lista cuando se guarda el plato (si se cierra la ventana, se queda).
+        openAddCookedModal(item.title, '', false, () => {
+          if (!data.inventory.cookable[id]) return;
+          delete data.inventory.cookable[id];
+          cloudWrite(`inventory/cookable/${id}`, 'DELETE');
+          saveLocal();
+        });
       };
       row.querySelector('[data-act="sched"]').onclick = () => openQuickScheduleModal(item.title, '');
       row.querySelector('[data-act="del"]').onclick = () => {
@@ -2858,6 +2869,51 @@
 
   function findPantryMatches(name) {
     return Object.entries(data.inventory.pantry || {}).filter(([, p]) => p && sameProduct(p.name, name));
+  }
+
+  // ---------------- COMPRA SIN REPETIDOS ----------------
+  // Mismo producto exacto (mismas palabras, sin importar plurales): «Huevos» = «huevo»,
+  // pero «Leche» ≠ «Leche desnatada».
+  function sameExactProduct(a, b) {
+    const wa = new Set(productWords(a));
+    const wb = new Set(productWords(b));
+    if (!wa.size || wa.size !== wb.size) return norm(a) === norm(b) && Boolean(norm(a));
+    for (const w of wa) if (!wb.has(w)) return false;
+    return true;
+  }
+
+  function findPendingShop(name) {
+    return Object.entries(data.shopping || {}).find(([, s]) => s && !s.done && sameExactProduct(s.text, name)) || null;
+  }
+
+  // Añade a la compra sin repetir. Si ya está pendiente, solo suma la cantidad nueva (si la hay).
+  // Devuelve { status: 'added' | 'updated' | 'dup', id, item }. No llama a saveLocal ni pinta.
+  function addShoppingItem(text, qty = '', cat = '') {
+    const name = String(text || '').trim().slice(0, 200);
+    qty = String(qty || '').trim();
+    const dup = findPendingShop(name);
+    if (dup) {
+      const [sid, s] = dup;
+      if (qty && qty !== s.qty) {
+        s.qty = (s.qty ? `${s.qty} + ${qty}` : qty).slice(0, 60);
+        cloudWrite(`shopping/${sid}`, 'PATCH', { qty: s.qty });
+        return { status: 'updated', id: sid, item: s };
+      }
+      return { status: 'dup', id: sid, item: s };
+    }
+    const id = uid();
+    const item = { text: name, qty: qty.slice(0, 60), cat: cat || guessShopCat(name), done: false, author: cfg.userName || 'Yo' };
+    data.shopping[id] = item;
+    cloudWrite(`shopping/${id}`, 'PUT', item);
+    return { status: 'added', id, item };
+  }
+
+  function shopAddSummary(added, already) {
+    if (!added && !already) return 'No se seleccionó ninguno';
+    const parts = [];
+    if (added) parts.push(`🛒 ${added} añadido${added === 1 ? '' : 's'} a la compra`);
+    if (already) parts.push(`${already} ya estaba${already === 1 ? '' : 'n'} en la lista`);
+    return parts.join(' · ');
   }
 
   // Al marcar un artículo como comprado: entra en «En casa» (salvo Hogar y repetidos).
@@ -3413,7 +3469,7 @@
     };
   }
 
-  function openAddCookedModal(defaultTitle = '', recipeId = '', skipHistory = false) {
+  function openAddCookedModal(defaultTitle = '', recipeId = '', skipHistory = false, onSaved = null) {
     const recipeOptions = Object.entries(data.recipes || {})
       .sort((a, b) => a[1].title.localeCompare(b[1].title))
       .map(([id, r]) => `<option value="${esc(id)}" ${id === recipeId ? 'selected' : ''}>${esc(r.title)}</option>`)
@@ -3454,7 +3510,7 @@
       </form>
     `, {
       skipHistory,
-      onRestore: () => openAddCookedModal(defaultTitle, recipeId, true)
+      onRestore: () => openAddCookedModal(defaultTitle, recipeId, true, onSaved)
     });
 
     const sel = document.getElementById('cookedRecPick');
@@ -3518,6 +3574,7 @@
           usedUp++;
         }
       });
+      if (typeof onSaved === 'function') onSaved(id, item);
       saveLocal();
       cloudWrite(`inventory/cooked/${id}`, 'PUT', item);
       emitNotification({ kind: 'cooked_added', title: item.title, portions: item.portions, location: item.location, targetAuthor: '', targetClientId: '' });
@@ -3586,11 +3643,15 @@
     if (!r) return;
     const rowsHtml = (r.ingredients || []).map((ing, idx) => {
       const name = getIngName(ing) || formatIng(ing);
+      // Lo que ya está en la lista o en casa sale sin marcar, para no repetirlo.
+      const inList = Boolean(findPendingShop(name));
+      const atHome = !inList && findPantryMatches(name).length > 0;
+      const note = inList ? '🛒 ya en la lista' : atHome ? '🥦 en casa' : '';
       return `
         <label class="ing-check-row" style="margin:0; font-weight:500; color:var(--text); cursor:pointer;">
           <div class="row-gap" style="flex:1;">
-            <input type="checkbox" class="check-box ing-pick" data-idx="${idx}" checked />
-            <span>${esc(formatIng(ing))}</span>
+            <input type="checkbox" class="check-box ing-pick" data-idx="${idx}" ${note ? '' : 'checked'} />
+            <span>${esc(formatIng(ing))}${note ? ` <span class="ing-note">${note}</span>` : ''}</span>
           </div>
           <span class="cat-tag">${esc(guessShopCat(name))}</span>
         </label>
@@ -3623,22 +3684,18 @@
     };
 
     document.getElementById('btnConfirmSendIng').onclick = () => {
-      let count = 0;
+      let added = 0, already = 0;
       sheet.querySelectorAll('.ing-pick:checked').forEach(cb => {
         const ing = r.ingredients[Number(cb.dataset.idx)];
         if (!ing) return;
         const name = getIngName(ing) || formatIng(ing);
-        const qty = getIngQtyText(ing);
-        const sid = uid();
-        const item = { text: name, qty, cat: guessShopCat(name), done: false, author: cfg.userName || 'Yo' };
-        data.shopping[sid] = item;
-        cloudWrite(`shopping/${sid}`, 'PUT', item);
-        count++;
+        const res = addShoppingItem(name, getIngQtyText(ing));
+        if (res.status === 'added') added++; else already++;
       });
       saveLocal();
       closeModal();
       renderShopping();
-      toast(count > 0 ? `🛒 ${count} ingredientes añadidos` : 'No se seleccionó ninguno');
+      toast(shopAddSummary(added, already));
     };
   }
 

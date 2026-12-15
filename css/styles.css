@@ -614,6 +614,17 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
   transition: opacity 0.15s;
 }
 .auto-cat-badge.visible { opacity: 1; }
+.shop-dup-hint {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.shop-dup-hint[hidden] { display: none; }
+.ing-note { font-size: 0.74rem; color: var(--muted); font-weight: 600; white-space: nowrap; }
 
 .swipe-hint {
   font-size: 0.74rem;
