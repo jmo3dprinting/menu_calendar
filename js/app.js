@@ -3391,7 +3391,7 @@
         const row = document.createElement('div');
         row.className = 'entry-item';
         const locClass = c.location === 'Congelador' ? 'inv-freezer' : 'inv-fridge';
-        const locIcon = c.location === 'Congelador' ? '🧊' : '❄️';
+        const locIcon = c.location === 'Congelador' ? '❄️' : '🧊';
         row.innerHTML = `
           <div class="entry-main">
             <div class="entry-title">${esc(c.title)}</div>
@@ -3446,34 +3446,19 @@
     const pantryNames = pantryEntries.map(([, p]) => p?.name || '').filter(Boolean);
     document.getElementById('cntInvPantry').textContent = pantryEntries.length;
 
+    // Atajos: solo los que aún no tenemos (lo que ya hay se ve en la lista de abajo).
     const quickEl = document.getElementById('pantryQuickChips');
     quickEl.innerHTML = '';
-    QUICK_PANTRY.forEach(qName => {
-      const exists = pantryNames.some(n => sameProduct(n, qName));
+    QUICK_PANTRY.filter(qName => !pantryNames.some(n => sameProduct(n, qName))).forEach(qName => {
       const chip = document.createElement('button');
       chip.type = 'button';
-      chip.className = 'chip' + (exists ? ' active' : '');
-      chip.textContent = (exists ? '✓ ' : '+ ') + qName;
+      chip.className = 'chip';
+      chip.textContent = '+ ' + qName;
       chip.onclick = () => toggleQuickPantry(qName);
       quickEl.appendChild(chip);
     });
-
-    const tagsEl = document.getElementById('pantryTags');
-    tagsEl.innerHTML = '';
-    pantryEntries.forEach(([id, p]) => {
-      const tag = document.createElement('span');
-      tag.className = 'pantry-tag';
-      tag.innerHTML = `${esc(p.name)} <button type="button" title="Quitar" aria-label="Quitar ${esc(p.name)}">✕</button>`;
-      tag.querySelector('button').onclick = () => {
-        const snapshot = { ...p };
-        delete data.inventory.pantry[id];
-        saveLocal();
-        cloudWrite(`inventory/pantry/${id}`, 'DELETE');
-        renderInventory();
-        showUndoPopup(`🥦 "${p.name}" quitado de En casa`, undoInventoryDelete('pantry', id, snapshot));
-      };
-      tagsEl.appendChild(tag);
-    });
+    quickEl.hidden = !quickEl.children.length;
+    renderPantryList(pantryEntries);
 
     const autoEl = document.getElementById('autoCookableList');
     autoEl.innerHTML = '';
@@ -3659,27 +3644,81 @@
     return parts.join(' · ');
   }
 
-  // Al marcar un artículo como comprado: entra en «En casa» (salvo Hogar y repetidos).
-  // Devuelve el nombre añadido o '' si no se ha añadido nada.
+  // ---------------- «EN CASA»: LUGAR, TIPO Y NIVEL ----------------
+  // Cada producto: { name, author, addedAt, lugar?: nevera|despensa|congelador, cat?: sección, nivel?: 'poco' }.
+  // Si no tiene lugar o sección guardados, la app los adivina (así lo antiguo también sale ordenado).
+  const PANTRY_PLACES = [
+    { key: 'nevera', label: 'Nevera', icon: '🧊' },
+    { key: 'despensa', label: 'Despensa', icon: '🥫' },
+    { key: 'congelador', label: 'Congelador', icon: '❄️' }
+  ];
+  const FRIDGE_PRODUCE_RE = /\b(lechuga|escarola|canonigo|rucula|espinaca|acelga|fresa|frambuesa|arandano|mora|uva|cereza|kiwi|champinon|seta|calabacin|pepino|pimiento|brocoli|coliflor|zanahoria|esparrago|apio|perejil|cilantro|albahaca|limon|lima)\b/;
+  let pantryFilter = 'todo'; // todo | nevera | despensa | congelador | poco
+
+  function guessPantryPlace(name, cat) {
+    const s = norm(name);
+    if (/\b(congelad\w*|helado\w*|hielo)\b/.test(s)) return 'congelador';
+    if (cat === '🥛 Lácteos y Nevera' || cat === '🥩 Carne y Pescado') return 'nevera';
+    if (cat === '🥦 Fruta y Verdura') {
+      const sing = s.split(/\s+/).map(stemEs).join(' ');
+      return FRIDGE_PRODUCE_RE.test(s) || FRIDGE_PRODUCE_RE.test(sing) ? 'nevera' : 'despensa';
+    }
+    return 'despensa';
+  }
+  function pantryCat(p) {
+    return p && p.cat && SHOP_AISLES.some(a => a.name === p.cat) ? p.cat : guessShopCat(p?.name || '');
+  }
+  function pantryPlace(p) {
+    return p && PANTRY_PLACES.some(x => x.key === p.lugar) ? p.lugar : guessPantryPlace(p?.name || '', pantryCat(p));
+  }
+  function placeInfo(key) { return PANTRY_PLACES.find(x => x.key === key) || PANTRY_PLACES[1]; }
+
+  // Crea un producto en «En casa». Si se está viendo un lugar concreto, va a ese lugar.
+  function addPantryItem(name, extra = {}) {
+    const id = uid();
+    const item = { name: String(name).trim().slice(0, 200), author: cfg.userName || 'Yo', addedAt: Date.now(), ...extra };
+    if (!item.lugar && PANTRY_PLACES.some(x => x.key === pantryFilter)) item.lugar = pantryFilter;
+    data.inventory.pantry[id] = item;
+    cloudWrite(`inventory/pantry/${id}`, 'PUT', item);
+    return id;
+  }
+
+  // Al marcar un artículo como comprado: entra en «En casa» (salvo Hogar).
+  // Si ya estaba con «queda poco», vuelve a «hay». Devuelve el nombre o '' si no cambia nada.
   function addBoughtToPantry(shopId, item) {
     const name = String(item?.text || '').trim();
     if (!name) return '';
-    if ((item.cat || guessShopCat(name)) === '🧼 Hogar') return '';
-    if (findPantryMatches(name).length) return '';
-    const id = uid();
-    const p = { name, author: cfg.userName || 'Yo', addedAt: Date.now(), fromShop: shopId };
-    data.inventory.pantry[id] = p;
-    cloudWrite(`inventory/pantry/${id}`, 'PUT', p);
+    const cat = item.cat || guessShopCat(name);
+    if (cat === '🧼 Hogar') return '';
+    const matches = findPantryMatches(name);
+    if (matches.length) {
+      let refilled = false;
+      matches.forEach(([pid, p]) => {
+        if (p.nivel === 'poco') {
+          p.nivel = null;
+          p.refillFrom = shopId;
+          cloudWrite(`inventory/pantry/${pid}`, 'PATCH', { nivel: null, refillFrom: shopId });
+          refilled = true;
+        }
+      });
+      return refilled ? name : '';
+    }
+    addPantryItem(name, { fromShop: shopId, cat, lugar: guessPantryPlace(name, cat) });
     return name;
   }
 
-  // Al devolver un artículo a pendiente: se quita de «En casa» si entró por esa compra.
+  // Al devolver un artículo a pendiente: se deshace lo que hizo addBoughtToPantry.
   function removeUnboughtFromPantry(shopId) {
     let removed = false;
     Object.entries(data.inventory.pantry || {}).forEach(([pid, p]) => {
       if (p && p.fromShop === shopId) {
         delete data.inventory.pantry[pid];
         cloudWrite(`inventory/pantry/${pid}`, 'DELETE');
+        removed = true;
+      } else if (p && p.refillFrom === shopId) {
+        p.nivel = 'poco';
+        delete p.refillFrom;
+        cloudWrite(`inventory/pantry/${pid}`, 'PATCH', { nivel: 'poco', refillFrom: null });
         removed = true;
       }
     });
@@ -3688,36 +3727,298 @@
 
   function toggleQuickPantry(name) {
     const existing = findPantryMatches(name);
-    if (existing.length) {
-      existing.forEach(([pid]) => {
-        delete data.inventory.pantry[pid];
-        cloudWrite(`inventory/pantry/${pid}`, 'DELETE');
-      });
-    } else {
-      const id = uid();
-      const item = { name, author: cfg.userName || 'Yo' };
-      data.inventory.pantry[id] = item;
-      cloudWrite(`inventory/pantry/${id}`, 'PUT', item);
-    }
+    if (existing.length) { markPantryOut(existing[0][0]); return; }
+    const newId = addPantryItem(name);
     saveLocal();
     renderInventory();
+    toast(`🥦 ${name} en ${placeInfo(pantryPlace(data.inventory.pantry[newId])).label.toLowerCase()}`);
+  }
+
+  function renderPantryList(entries) {
+    const counts = { todo: entries.length, poco: 0 };
+    PANTRY_PLACES.forEach(pl => { counts[pl.key] = 0; });
+    entries.forEach(([, p]) => {
+      counts[pantryPlace(p)]++;
+      if (p.nivel === 'poco') counts.poco++;
+    });
+    if (pantryFilter === 'poco' && !counts.poco) pantryFilter = 'todo';
+
+    const filterEl = document.getElementById('pantryFilter');
+    const filters = [
+      { key: 'todo', label: 'Todo', icon: '🏠' },
+      ...PANTRY_PLACES,
+      ...(counts.poco ? [{ key: 'poco', label: 'Poco', icon: '⚠️' }] : [])
+    ];
+    filterEl.innerHTML = filters.map(f => `
+      <button type="button" role="tab" class="pantry-place ${pantryFilter === f.key ? 'active' : ''} ${f.key === 'poco' ? 'is-low' : ''}" data-pantry-filter="${f.key}" aria-selected="${pantryFilter === f.key}">
+        <span class="pp-icon">${f.icon}</span><span class="pp-label">${esc(f.label)}</span><span class="pp-count">${counts[f.key] || 0}</span>
+      </button>`).join('');
+    filterEl.querySelectorAll('[data-pantry-filter]').forEach(b => {
+      b.onclick = () => { pantryFilter = b.dataset.pantryFilter; renderInventory(); };
+    });
+
+    const place = PANTRY_PLACES.find(x => x.key === pantryFilter);
+    document.getElementById('pantryInput').placeholder = place
+      ? `Añadir a ${place.label.toLowerCase()}: huevos, pollo...`
+      : 'Ej. huevos, patatas, pollo, arroz...';
+    document.getElementById('pantryAddHint').textContent = place
+      ? `Lo que añadas ahora irá a ${place.icon} ${place.label}.`
+      : 'Separa varios con comas. La app adivina si va a la nevera, la despensa o el congelador.';
+
+    const listEl = document.getElementById('pantryList');
+    listEl.innerHTML = '';
+    const shown = entries.filter(([, p]) =>
+      pantryFilter === 'todo' ? true : pantryFilter === 'poco' ? p.nivel === 'poco' : pantryPlace(p) === pantryFilter);
+    if (!shown.length) {
+      listEl.innerHTML = `<div class="empty-msg">${entries.length
+        ? 'Aquí no hay nada guardado.'
+        : 'Aún no habéis apuntado nada. Lo que marquéis como comprado en la compra aparecerá aquí solo.'}</div>`;
+      return;
+    }
+
+    SHOP_AISLES.forEach(aisle => {
+      const items = shown.filter(([, p]) => pantryCat(p) === aisle.name)
+        .sort((a, b) => (a[1].nivel === 'poco' ? 0 : 1) - (b[1].nivel === 'poco' ? 0 : 1) || a[1].name.localeCompare(b[1].name));
+      if (!items.length) return;
+      const group = document.createElement('div');
+      group.className = 'aisle-group';
+      group.innerHTML = `
+        <div class="aisle-header" style="--aisle-color: ${aisle.color};">
+          <span>${esc(aisle.name)}</span><span class="aisle-count">${items.length}</span>
+        </div>`;
+      items.forEach(([id, p]) => group.appendChild(buildPantryRow(id, p)));
+      listEl.appendChild(group);
+    });
+  }
+
+  function buildPantryRow(id, p) {
+    const low = p.nivel === 'poco';
+    const pl = placeInfo(pantryPlace(p));
+    const days = p.addedAt ? daysSince(toDateKey(new Date(p.addedAt))) : null;
+    const row = document.createElement('div');
+    row.className = 'pantry-item' + (low ? ' is-low' : '');
+    row.innerHTML = `
+      <div class="entry-main" role="button" tabindex="0" title="Editar">
+        <div class="entry-title">${esc(p.name)}</div>
+        <div class="entry-meta">
+          ${pantryFilter === 'todo' || pantryFilter === 'poco' ? `<span>${pl.icon} ${esc(pl.label)}</span>` : ''}
+          ${days !== null ? `<span>${esc(ageText(days))}</span>` : ''}
+          ${low ? '<span class="pantry-low-badge">⚠️ Queda poco</span>' : ''}
+        </div>
+      </div>
+      <div class="pantry-level" aria-hidden="true"><span class="on"></span><span class="${low ? '' : 'on'}"></span><span class="${low ? '' : 'on'}"></span></div>
+      <button type="button" class="btn btn-xs ${low ? 'btn-soft' : 'btn-ghost'}" data-act="low">${low ? '👍 Hay' : '🤏 Poco'}</button>
+      <button type="button" class="btn btn-xs btn-ghost" data-act="out" title="Se acabó">🚫 Se acabó</button>
+    `;
+    const main = row.querySelector('.entry-main');
+    main.onclick = () => openEditPantryModal(id);
+    main.onkeydown = (e) => { if (e.key === 'Enter') openEditPantryModal(id); };
+    row.querySelector('[data-act="low"]').onclick = () => (low ? setPantryLevel(id, null) : markPantryLow(id));
+    row.querySelector('[data-act="out"]').onclick = () => markPantryOut(id);
+    return row;
+  }
+
+  function setPantryLevel(id, nivel) {
+    const p = data.inventory.pantry[id];
+    if (!p) return;
+    p.nivel = nivel || null;
+    if (!p.nivel) delete p.nivel;
+    cloudWrite(`inventory/pantry/${id}`, 'PATCH', { nivel: nivel || null });
+    saveLocal();
+    renderInventory();
+  }
+
+  // «Queda poco»: lo marca y pregunta si va a la compra.
+  function markPantryLow(id) {
+    const p = data.inventory.pantry[id];
+    if (!p) return;
+    setPantryLevel(id, 'poco');
+    afterModalClosed(() => askAddToShopping([{ name: p.name, cat: pantryCat(p) }], {
+      title: `🤏 Queda poco de ${p.name}`,
+      onAlready: () => toast(`⚠️ Queda poco · ${p.name} ya está en la compra`)
+    }));
+  }
+
+  // «Se acabó»: sale de «En casa» (con Deshacer) y pregunta si va a la compra.
+  function markPantryOut(id) {
+    const p = data.inventory.pantry[id];
+    if (!p) return;
+    const snapshot = { ...p };
+    delete data.inventory.pantry[id];
+    cloudWrite(`inventory/pantry/${id}`, 'DELETE');
+    saveLocal();
+    renderInventory();
+    const restore = undoInventoryDelete('pantry', id, snapshot);
+    const inList = Boolean(findPendingShop(p.name));
+    // El «Deshacer» sale ya, por si se cierra la pregunta sin contestar.
+    showUndoPopup(inList ? `🚫 ${p.name} se acabó · ya estaba en la compra` : `🚫 ${p.name} quitado de En casa`, restore);
+    if (inList) return;
+    afterModalClosed(() => askAddToShopping([{ name: p.name, cat: pantryCat(p) }], {
+      title: `🚫 Se acabó: ${p.name}`,
+      onDone: (addedIds) => {
+        if (!addedIds.length) return;
+        showUndoPopup(`🛒 ${p.name} añadido a la compra`, () => {
+          addedIds.forEach(sid => { delete data.shopping[sid]; cloudWrite(`shopping/${sid}`, 'DELETE'); });
+          restore();
+          renderShopping();
+        });
+      }
+    }));
+  }
+
+  // Abre algo justo después de cerrar una ventana, cuando el móvil ya ha hecho el «atrás» del historial.
+  function afterModalClosed(fn) {
+    let waited = 0;
+    const tick = () => {
+      if (ignoreNextPopCount > 0 && waited < 600) { waited += 30; setTimeout(tick, 30); return; }
+      fn();
+    };
+    setTimeout(tick, 0); // siempre después de lo que se esté haciendo ahora (p. ej. cerrar la ventana)
+  }
+
+  // Pregunta si añadir a la compra. items: [{ name, cat }]. Lo que ya está en la lista no se pregunta.
+  // opts: { title, intro, onAlready(), onDone(addedShopIds) }
+  function askAddToShopping(items, opts = {}, skipHistory = false) {
+    const pending = items.filter(it => it.name && !findPendingShop(it.name));
+    const already = items.length - pending.length;
+    if (!pending.length) { if (opts.onAlready) opts.onAlready(); else if (already) toast('🛒 Ya está en la lista de la compra'); return; }
+    const single = pending.length === 1;
+    let answered = false;
+    const finish = (ids) => {
+      if (answered) return;
+      answered = true;
+      if (opts.onDone) opts.onDone(ids);
+      else if (ids.length) toast(shopAddSummary(ids.length, 0));
+    };
+    openModal(`
+      <div class="modal-head">
+        <h2>${esc(opts.title || '🛒 ¿A la compra?')}</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <p style="margin-top:0;">${single
+        ? `¿Añado <strong>${esc(pending[0].name)}</strong> a la lista de la compra?`
+        : esc(opts.intro || '¿Añado estos productos a la lista de la compra?')}</p>
+      ${single ? '' : `<div style="max-height:40vh; overflow-y:auto; margin-bottom:10px;">${pending.map((it, i) => `
+        <label class="ing-check-row" style="margin:0; font-weight:500; color:var(--text); cursor:pointer;">
+          <div class="row-gap" style="flex:1;">
+            <input type="checkbox" class="check-box ask-shop-pick" data-idx="${i}" checked />
+            <span>${esc(it.name)}</span>
+          </div>
+          <span class="cat-tag">${esc(it.cat || guessShopCat(it.name))}</span>
+        </label>`).join('')}</div>`}
+      ${already ? `<p class="settings-hint">${already === 1 ? '1 ya estaba' : `${already} ya estaban`} en la lista.</p>` : ''}
+      <div class="row-gap" style="margin-top:12px;">
+        <button type="button" class="btn btn-ghost" id="btnAskShopNo" style="flex:1;">No, gracias</button>
+        <button type="button" class="btn btn-primary" id="btnAskShopYes" style="flex:1.4;">🛒 Sí, añadir</button>
+      </div>
+    `, { skipHistory, onRestore: () => askAddToShopping(items, opts, true) });
+
+    // Cerrar con la ✕ o tocando fuera cuenta como «No».
+    const prevClose = sheet.querySelector('[data-close-modal]');
+    if (prevClose) prevClose.onclick = () => { closeModal(); finish([]); };
+    document.getElementById('btnAskShopNo').onclick = () => { closeModal(); finish([]); };
+    document.getElementById('btnAskShopYes').onclick = () => {
+      const chosen = single ? pending : [...sheet.querySelectorAll('.ask-shop-pick:checked')].map(cb => pending[Number(cb.dataset.idx)]);
+      const ids = [];
+      chosen.forEach(it => {
+        const res = addShoppingItem(it.name, '', it.cat || '');
+        if (res.status === 'added') ids.push(res.id);
+      });
+      saveLocal();
+      closeModal();
+      renderShopping();
+      finish(ids);
+    };
+  }
+
+  function openEditPantryModal(id, skipHistory = false) {
+    const p = data.inventory.pantry[id];
+    if (!p) return;
+    const cat = pantryCat(p);
+    const lugar = pantryPlace(p);
+    openModal(`
+      <div class="modal-head">
+        <h2>✏️ ${esc(p.name)}</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <form id="pantryEditForm">
+        <label>Producto</label>
+        <input type="text" id="pantryEditName" value="${esc(p.name)}" maxlength="200" required />
+        <label>Dónde está</label>
+        <div class="seg-toggle" id="pantryEditPlace" style="grid-template-columns:repeat(3,1fr); margin-bottom:0;">
+          ${PANTRY_PLACES.map(pl => `<button type="button" class="seg-btn ${pl.key === lugar ? 'active' : ''}" data-place="${pl.key}">${pl.icon} ${esc(pl.label)}</button>`).join('')}
+        </div>
+        <label>Tipo</label>
+        <select id="pantryEditCat">
+          ${SHOP_AISLES.map(a => `<option value="${esc(a.name)}" ${a.name === cat ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
+        </select>
+        <label>Cuánto queda</label>
+        <div class="seg-toggle" id="pantryEditLevel" style="grid-template-columns:1fr 1fr; margin-bottom:0;">
+          <button type="button" class="seg-btn ${p.nivel === 'poco' ? '' : 'active'}" data-level="">👍 Hay</button>
+          <button type="button" class="seg-btn ${p.nivel === 'poco' ? 'active' : ''}" data-level="poco">🤏 Queda poco</button>
+        </div>
+        <p class="settings-hint">${p.addedAt ? `En casa desde ${esc(ageText(daysSince(toDateKey(new Date(p.addedAt)))))}` : ''}${p.author ? ` · lo apuntó ${esc(p.author)}` : ''}</p>
+        <div class="row-gap" style="margin-top:14px;">
+          <button type="button" class="btn btn-ghost" id="btnPantryOut">🚫 Se acabó</button>
+          <button type="submit" class="btn btn-primary" style="flex:1;">Guardar</button>
+        </div>
+      </form>
+    `, { skipHistory, onRestore: () => openEditPantryModal(id, true) });
+
+    let place = lugar;
+    let level = p.nivel === 'poco' ? 'poco' : '';
+    sheet.querySelectorAll('#pantryEditPlace [data-place]').forEach(b => {
+      b.onclick = () => { place = b.dataset.place; sheet.querySelectorAll('#pantryEditPlace .seg-btn').forEach(x => x.classList.toggle('active', x === b)); };
+    });
+    sheet.querySelectorAll('#pantryEditLevel [data-level]').forEach(b => {
+      b.onclick = () => { level = b.dataset.level; sheet.querySelectorAll('#pantryEditLevel .seg-btn').forEach(x => x.classList.toggle('active', x === b)); };
+    });
+    document.getElementById('btnPantryOut').onclick = () => { closeModal(); markPantryOut(id); };
+    document.getElementById('pantryEditForm').onsubmit = (e) => {
+      e.preventDefault();
+      const name = document.getElementById('pantryEditName').value.trim();
+      if (!name) return;
+      const newCat = document.getElementById('pantryEditCat').value;
+      const becameLow = level === 'poco' && p.nivel !== 'poco';
+      const changes = { name, cat: newCat, lugar: place, nivel: level || null };
+      Object.assign(p, changes);
+      if (!p.nivel) delete p.nivel;
+      cloudWrite(`inventory/pantry/${id}`, 'PATCH', changes);
+      if (newCat !== cat) learnShopCat(name, newCat);
+      saveLocal();
+      closeModal();
+      renderInventory();
+      if (becameLow) markPantryLow(id);
+      else toast('Cambios guardados');
+    };
   }
 
   document.getElementById('pantryForm').onsubmit = (e) => {
     e.preventDefault();
     const raw = document.getElementById('pantryInput').value.trim();
     if (!raw) return;
+    const added = [], already = [];
     raw.split(',').map(s => s.trim()).filter(Boolean).forEach(name => {
-      if (!findPantryMatches(name).length) {
-        const id = uid();
-        const item = { name, author: cfg.userName || 'Yo' };
-        data.inventory.pantry[id] = item;
-        cloudWrite(`inventory/pantry/${id}`, 'PUT', item);
+      const matches = findPantryMatches(name);
+      if (matches.length) {
+        already.push(name);
+        // Si quedaba poco y lo volvéis a apuntar, es que ya hay otra vez.
+        matches.forEach(([pid, p]) => { if (p.nivel === 'poco') setPantryLevel(pid, null); });
+      } else {
+        addPantryItem(name);
+        added.push(name);
       }
     });
     document.getElementById('pantryInput').value = '';
     saveLocal();
     renderInventory();
+    if (added.length === 1 && !already.length) {
+      const p = Object.values(data.inventory.pantry).find(x => x.name === added[0]);
+      const pl = placeInfo(pantryPlace(p));
+      toast(`${pl.icon} ${added[0]} en ${pl.label.toLowerCase()} · tócalo para cambiarlo`);
+    } else if (added.length || already.length) {
+      toast([added.length ? `🥦 ${added.length} añadido${added.length === 1 ? '' : 's'}` : '', already.length ? `${already.length} ya estaba${already.length === 1 ? '' : 'n'}` : ''].filter(Boolean).join(' · '));
+    }
   };
 
   document.getElementById('cookableForm').onsubmit = (e) => {
@@ -4262,8 +4563,8 @@
           <div style="flex:1;">
             <label>Dónde se guarda</label>
             <select id="cookedLoc">
-              <option value="Nevera">❄️ Nevera</option>
-              <option value="Congelador">🧊 Congelador</option>
+              <option value="Nevera">🧊 Nevera</option>
+              <option value="Congelador">❄️ Congelador</option>
             </select>
           </div>
           <div style="width:110px;">
@@ -4333,15 +4634,24 @@
         author: cfg.userName || 'Yo'
       };
       data.inventory.cooked[id] = item;
-      let usedUp = 0;
+      const usedItems = [];
       usedWrap.querySelectorAll('.used-pick:checked').forEach(cb => {
         const pid = cb.dataset.pantryId;
-        if (data.inventory.pantry[pid]) {
+        const p = data.inventory.pantry[pid];
+        if (p) {
+          usedItems.push({ name: p.name, cat: pantryCat(p) });
           delete data.inventory.pantry[pid];
           cloudWrite(`inventory/pantry/${pid}`, 'DELETE');
-          usedUp++;
         }
       });
+      const usedUp = usedItems.length;
+      if (usedUp) {
+        afterModalClosed(() => askAddToShopping(usedItems, {
+          title: '🚫 Se ha terminado',
+          intro: 'Se ha terminado al cocinar. ¿Lo añado a la compra?',
+          onAlready: () => {}
+        }));
+      }
       if (typeof onSaved === 'function') onSaved(id, item);
       saveLocal();
       cloudWrite(`inventory/cooked/${id}`, 'PUT', item);

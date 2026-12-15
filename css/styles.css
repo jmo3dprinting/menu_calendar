@@ -1119,27 +1119,61 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
 .inv-ready { background: var(--green-soft); color: var(--green); }
 .inv-almost { background: var(--amber-soft); color: var(--amber); }
 
-.pantry-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.pantry-tag {
-  display: inline-flex;
+/* «En casa»: lugares, filas y nivel */
+.pantry-places {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(56px, 1fr);
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-bottom: 12px;
+}
+.pantry-places::-webkit-scrollbar { display: none; }
+.pantry-place {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 5px;
-  background: var(--primary-soft);
-  color: var(--primary-dark);
-  padding: 5px 10px;
-  border-radius: 999px;
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-.pantry-tag button {
-  border: none;
-  background: none;
-  color: var(--primary-dark);
-  font-weight: 700;
+  gap: 1px;
+  padding: 7px 4px 6px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font: inherit;
   cursor: pointer;
-  padding: 0 2px;
-  font-size: 0.88rem;
 }
+.pantry-place .pp-icon { font-size: 1.15rem; line-height: 1.2; }
+.pantry-place .pp-label { font-size: 0.72rem; font-weight: 700; white-space: nowrap; }
+.pantry-place .pp-count { font-size: 0.72rem; font-weight: 700; color: var(--text); }
+.pantry-place.active { background: var(--primary-soft); border-color: var(--primary); color: var(--primary-dark); }
+.pantry-place.active .pp-count { color: var(--primary-dark); }
+.pantry-place.is-low { border-color: var(--amber); }
+.pantry-place.is-low .pp-count { color: var(--amber); }
+
+.pantry-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 8px 10px;
+  margin-top: 6px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--green, #16a34a);
+}
+.pantry-item.is-low { border-left-color: var(--amber); background: var(--amber-soft); }
+.pantry-item .entry-main { cursor: pointer; }
+.pantry-item .entry-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.pantry-item .btn { padding-left: 7px; padding-right: 7px; white-space: nowrap; }
+.pantry-low-badge { color: var(--amber); font-weight: 700; }
+.pantry-level { display: flex; gap: 2px; align-items: flex-end; margin-right: 2px; }
+.pantry-level span { width: 4px; border-radius: 2px; background: var(--track); }
+.pantry-level span:nth-child(1) { height: 6px; }
+.pantry-level span:nth-child(2) { height: 10px; }
+.pantry-level span:nth-child(3) { height: 14px; }
+.pantry-level span.on { background: var(--green, #16a34a); }
+.pantry-item.is-low .pantry-level span.on { background: var(--amber); }
 
 /* Chips & Grids */
 .chips {
