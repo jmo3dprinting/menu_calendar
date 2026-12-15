@@ -443,7 +443,36 @@
   function applyTabUI() {
     document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === state.activeTab));
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + state.activeTab));
+    updateWakeLock();
   }
+
+  // ---- Pantalla encendida en la compra (si el móvil lo permite) ----
+  let wakeLockSentinel = null;
+  let wakeLockBusy = false;
+  let wakeLockAgain = false;
+  async function updateWakeLock() {
+    if (!('wakeLock' in navigator)) return;
+    if (wakeLockBusy) { wakeLockAgain = true; return; }
+    const want = Boolean(cfg.keepAwake) && state.activeTab === 'shopping' && document.visibilityState === 'visible';
+    wakeLockBusy = true;
+    try {
+      if (want && !wakeLockSentinel) {
+        wakeLockSentinel = await navigator.wakeLock.request('screen');
+        wakeLockSentinel.addEventListener('release', () => { wakeLockSentinel = null; });
+      } else if (!want && wakeLockSentinel) {
+        const s = wakeLockSentinel;
+        wakeLockSentinel = null;
+        await s.release();
+      }
+    } catch (e) {
+      wakeLockSentinel = null; // p. ej. con el modo ahorro de batería
+    } finally {
+      wakeLockBusy = false;
+      if (wakeLockAgain) { wakeLockAgain = false; updateWakeLock(); }
+    }
+  }
+  // El móvil suelta el bloqueo al salir de la app: se vuelve a pedir al volver.
+  document.addEventListener('visibilitychange', updateWakeLock);
 
   function navigateState(changes) {
     let changed = false;
@@ -2771,6 +2800,18 @@
       closeModal();
       renderShopping();
       toast(shopAddSummary(added, already), 3500);
+    };
+  }
+
+  if ('wakeLock' in navigator) {
+    const keepAwakeToggle = document.getElementById('keepAwakeToggle');
+    document.getElementById('keepAwakeRow').hidden = false;
+    keepAwakeToggle.checked = Boolean(cfg.keepAwake);
+    keepAwakeToggle.onchange = () => {
+      cfg.keepAwake = keepAwakeToggle.checked;
+      saveCfg();
+      updateWakeLock();
+      toast(cfg.keepAwake ? '💡 La pantalla no se apagará mientras estés en la compra' : 'La pantalla se apagará como siempre');
     };
   }
 
@@ -5327,6 +5368,8 @@
   // Preferencias de pantalla de este móvil (tamaño de letra y aspecto).
   function applyDisplayPrefs() {
     const root = document.documentElement;
+    const keepAwakeToggle = document.getElementById('keepAwakeToggle');
+    if (keepAwakeToggle) keepAwakeToggle.checked = Boolean(cfg.keepAwake);
     if (cfg.textSize && cfg.textSize !== 'normal') root.dataset.text = cfg.textSize;
     else delete root.dataset.text;
     if (cfg.theme === 'dark' || cfg.theme === 'light') root.dataset.theme = cfg.theme;
