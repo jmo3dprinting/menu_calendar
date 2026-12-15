@@ -14,5 +14,6 @@ FIREBASE_DB_URL = "https://casita-petirrojo-default-rtdb.europe-west1.firebaseda
 ALLOWED_ORIGINS = "https://jmo3dprinting.github.io,http://localhost:8765"
 
 # Recordatorios: cada minuto mira qué tareas tienen aviso a esa hora.
+# Platos guardados: cada día a las 8:00 UTC (9:00 o 10:00 en España) avisa de lo que lleva mucho en la nevera.
 [triggers]
-crons = ["* * * * *"]
+crons = ["* * * * *", "0 8 * * *"]

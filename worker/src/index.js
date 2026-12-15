@@ -1,6 +1,8 @@
 /* Nuestra Cocina · avisos (Cloudflare Worker)
  *
  * POST /avisar  → un miembro de una casa avisa al resto de miembros (Firebase Cloud Messaging).
+ * Cada minuto    → recordatorios de tareas con hora.
+ * Cada día 8:00 UTC → aviso de platos que llevan 3 días en la nevera o 90 en el congelador.
  *
  * Variables (wrangler.toml): FIREBASE_PROJECT_ID, FIREBASE_DB_URL, ALLOWED_ORIGINS
  * Secreto (panel de Cloudflare): FIREBASE_SERVICE_ACCOUNT = contenido del JSON de la cuenta de servicio.
@@ -237,9 +239,68 @@ async function runReminders(env) {
   }
 }
 
+// ---------- platos que llevan muchos días guardados (una vez al día) ----------
+const FRIDGE_CRON = '0 8 * * *'; // 8:00 UTC = 9:00 en invierno y 10:00 en verano en España
+const FRIDGE_WARN_DAYS = 3;   // igual que en la app
+const FREEZER_WARN_DAYS = 90;
+
+// Fecha de hoy en España (AAAA-MM-DD), que es la que usa la app para los platos.
+function todayKeyMadrid() {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  } catch (e) {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+function daysBetween(fromKey, toKey) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fromKey || '')) return null;
+  return Math.round((Date.parse(`${toKey}T00:00:00Z`) - Date.parse(`${fromKey}T00:00:00Z`)) / 86400000);
+}
+
+async function runFridgeCheck(env) {
+  const today = todayKeyMadrid();
+  const token = await getAccessToken(env);
+  const res = await fetch(`${env.FIREBASE_DB_URL.replace(/\/+$/, '')}/hogares.json?shallow=true`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  if (!res.ok) throw new Error(`hogares: ${res.status}`);
+  const casas = Object.keys((await res.json()) || {});
+
+  for (const casa of casas) {
+    try {
+      const cooked = (await db(env, `hogares/${casa}/datos/inventory/cooked`)) || {};
+      const fridge = [], freezer = [];
+      Object.values(cooked).forEach(c => {
+        if (!c || !c.title) return;
+        const days = daysBetween(c.date, today);
+        if (c.location === 'Congelador') { if (days === FREEZER_WARN_DAYS) freezer.push(cleanText(c.title, 60)); }
+        else if (days === FRIDGE_WARN_DAYS) fridge.push(cleanText(c.title, 60));
+      });
+      if (!fridge.length && !freezer.length) continue;
+      const [miembros, nombre] = await Promise.all([
+        db(env, `hogares/${casa}/miembros`),
+        db(env, `hogares/${casa}/info/nombre`)
+      ]);
+      const parts = [];
+      if (fridge.length) parts.push(`${fridge.join(', ')}: ${fridge.length === 1 ? 'lleva' : 'llevan'} ${FRIDGE_WARN_DAYS} días en la nevera. Mejor comerlo hoy o congelarlo.`);
+      if (freezer.length) parts.push(`${freezer.join(', ')}: ${freezer.length === 1 ? 'lleva' : 'llevan'} 3 meses en el congelador.`);
+      await sendToUsers(env, Object.keys(miembros || {}), {
+        title: `🍲 Platos guardados · ${cleanText(nombre || 'Casa', 60)}`,
+        body: cleanText(parts.join(' '), 300),
+        tag: `nevera-${today}`,
+        url: './?ir=inventario'
+      });
+    } catch (e) {
+      console.error('Nevera', casa, e);
+    }
+  }
+}
+
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(runReminders(env));
+    // Dos tareas programadas (wrangler.toml): cada minuto los recordatorios y una vez al día la nevera.
+    if (event.cron === FRIDGE_CRON) ctx.waitUntil(runFridgeCheck(env));
+    else ctx.waitUntil(runReminders(env));
   },
 
   async fetch(request, env) {
