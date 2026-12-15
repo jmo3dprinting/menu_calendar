@@ -4533,6 +4533,17 @@
         </div>
       ` : ''}
 
+      <div class="settings-section">
+        <h3>💾 Copia de seguridad</h3>
+        <div class="settings-hint" style="margin-top:0;">Guarda en un archivo todo lo de ${inHouse ? 'la casa' : 'este móvil'} (calendario, compra, recetas con fotos e inventario) y recupéralo si algo sale mal.</div>
+        <div class="row-gap" style="margin-top:10px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-soft btn-sm" id="btnBackupExport">⬇️ Descargar copia</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnBackupImport">⬆️ Recuperar copia</button>
+          <input type="file" id="backupFile" accept="application/json,.json" hidden />
+        </div>
+        <div class="settings-hint">${cfg.lastBackup ? `Última copia desde este móvil: ${esc(ageText(daysSince(toDateKey(new Date(cfg.lastBackup)))))}.` : 'Aún no has descargado ninguna copia desde este móvil.'}</div>
+      </div>
+
       <div class="settings-section" id="cfgDisplaySection">
         <h3>👓 Pantalla</h3>
         <label style="margin-top:0;">Tamaño de letra</label>
@@ -4565,6 +4576,20 @@
       cfg.theme = e.target.value;
       saveCfg();
       applyDisplayPrefs();
+    };
+
+    document.getElementById('btnBackupExport').onclick = exportBackup;
+    const backupFile = document.getElementById('backupFile');
+    document.getElementById('btnBackupImport').onclick = () => backupFile.click();
+    backupFile.onchange = async () => {
+      const file = backupFile.files[0];
+      backupFile.value = '';
+      if (!file) return;
+      let payload;
+      try { payload = JSON.parse(await file.text()); } catch (e) { payload = null; }
+      const datos = payload && payload.app === 'nuestra-cocina' && payload.datos && typeof payload.datos === 'object' ? sanitizeBackup(payload.datos) : null;
+      if (!datos) { toast('⚠️ Ese archivo no es una copia de Nuestra Cocina'); return; }
+      openImportBackupModal(payload, datos);
     };
 
     const btnCfgNotif = document.getElementById('btnCfgNotif');
@@ -4722,6 +4747,139 @@
     renderInventory();
     renderRecipes();
     renderNotificationsBadge();
+  }
+
+  // ---------------- COPIA DE SEGURIDAD ----------------
+  const BACKUP_KEYS = ['calendar', 'shopping', 'recipes', 'inventory', 'categorias'];
+
+  function exportBackup() {
+    const datos = {};
+    BACKUP_KEYS.forEach(k => { datos[k] = data[k] || {}; });
+    const payload = {
+      app: 'nuestra-cocina',
+      version: 1,
+      exportadoEn: new Date().toISOString(),
+      casa: cfg.casaNombre || '',
+      datos
+    };
+    const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `nuestra-cocina-copia-${toDateKey(new Date())}.json`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    cfg.lastBackup = Date.now();
+    saveCfg();
+    toast('💾 Copia descargada. Guárdala en Drive o mándatela por correo.', 4500);
+  }
+
+  // Deja solo lo que la app entiende (por si el archivo trae cosas raras).
+  function sanitizeBackup(src) {
+    const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+    const out = { calendar: {}, shopping: {}, recipes: {}, inventory: { cooked: {}, pantry: {}, cookable: {} }, categorias: {} };
+    if (isObj(src.calendar)) {
+      Object.entries(src.calendar).forEach(([day, slots]) => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !isObj(slots)) return;
+        SLOTS.forEach(s => {
+          if (isObj(slots[s.key])) {
+            out.calendar[day] = out.calendar[day] || {};
+            out.calendar[day][s.key] = slots[s.key];
+          }
+        });
+      });
+    }
+    ['shopping', 'recipes', 'categorias'].forEach(k => { if (isObj(src[k])) out[k] = src[k]; });
+    if (isObj(src.inventory)) {
+      ['cooked', 'pantry', 'cookable'].forEach(k => { if (isObj(src.inventory[k])) out.inventory[k] = src.inventory[k]; });
+    }
+    return out;
+  }
+
+  function countBackup(d) {
+    let meals = 0, tasks = 0;
+    Object.values(d.calendar).forEach(slots => {
+      Object.entries(slots).forEach(([k, v]) => { const n = Object.keys(v || {}).length; if (k === 'tareas') tasks += n; else meals += n; });
+    });
+    return {
+      recetas: Object.keys(d.recipes).length,
+      comidas: meals,
+      tareas: tasks,
+      compra: Object.keys(d.shopping).length,
+      inventario: ['cooked', 'pantry', 'cookable'].reduce((n, k) => n + Object.keys(d.inventory[k]).length, 0)
+    };
+  }
+
+  function openImportBackupModal(payload, datos, skipHistory = false) {
+    const c = countBackup(datos);
+    const when = payload.exportadoEn ? new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(payload.exportadoEn)) : '';
+    openModal(`
+      <div class="modal-head">
+        <h2>⬆️ Recuperar copia</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <p style="margin-top:0;">Copia${payload.casa ? ` de <strong>${esc(payload.casa)}</strong>` : ''}${when ? ` del ${esc(when)}` : ''}:</p>
+      <ul style="margin:0 0 12px; padding-left:20px; font-size:0.9rem;">
+        <li>${c.recetas} recetas</li>
+        <li>${c.comidas} comidas y ${c.tareas} tareas en el calendario</li>
+        <li>${c.compra} artículos de la compra</li>
+        <li>${c.inventario} cosas del inventario</li>
+      </ul>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <button type="button" class="btn btn-primary btn-block" id="btnImportMerge">➕ Añadir a lo que ya hay</button>
+        <div class="settings-hint" style="margin-top:0;">Recupera lo que falte sin tocar lo que hay ahora.</div>
+        <button type="button" class="btn btn-danger btn-block" id="btnImportReplace">♻️ Sustituir todo por la copia</button>
+        <div class="settings-hint" style="margin-top:0;">Borra lo que hay ahora${cfg.casaId ? ' en la casa (para toda la familia)' : ''} y deja solo lo de la copia.</div>
+      </div>
+    `, { skipHistory, onRestore: () => openImportBackupModal(payload, datos, true) });
+
+    document.getElementById('btnImportMerge').onclick = () => { closeModal(); importBackup(datos, false); };
+    document.getElementById('btnImportReplace').onclick = () => {
+      if (!confirm('¿Seguro? Se borrará lo que hay ahora y se pondrá lo de la copia.')) return;
+      closeModal();
+      importBackup(datos, true);
+    };
+  }
+
+  function importBackup(datos, replace) {
+    const tasks = []; // tareas con hora: hay que volver a programar sus avisos
+    if (replace) {
+      const notifications = data.notifications || {};
+      data = { ...datos, notifications };
+      ensureStructure();
+      BACKUP_KEYS.forEach(k => cloudWrite(k, 'PUT', datos[k] && Object.keys(datos[k]).length ? datos[k] : null));
+    } else {
+      const updates = {};
+      const addIfMissing = (target, src, prefix) => {
+        Object.entries(src || {}).forEach(([id, v]) => {
+          if (target[id] === undefined) { target[id] = v; updates[`${prefix}/${id}`] = v; }
+        });
+      };
+      Object.entries(datos.calendar).forEach(([day, slots]) => {
+        Object.entries(slots).forEach(([slot, entries]) => {
+          data.calendar[day] = data.calendar[day] || {};
+          data.calendar[day][slot] = data.calendar[day][slot] || {};
+          addIfMissing(data.calendar[day][slot], entries, `calendar/${day}/${slot}`);
+        });
+      });
+      addIfMissing(data.shopping, datos.shopping, 'shopping');
+      addIfMissing(data.recipes, datos.recipes, 'recipes');
+      addIfMissing(data.categorias, datos.categorias, 'categorias');
+      ['cooked', 'pantry', 'cookable'].forEach(k => addIfMissing(data.inventory[k], datos.inventory[k], `inventory/${k}`));
+      if (Object.keys(updates).length) cloudWrite('', 'PATCH', updates);
+    }
+    // Avisos de las tareas que aún no han pasado
+    const today = toDateKey(new Date());
+    Object.entries(data.calendar).forEach(([day, slots]) => {
+      if (day < today) return;
+      Object.entries(slots.tareas || {}).forEach(([id, t]) => {
+        if (t && t.time) { t.recordatorio = null; t.recordatorioFecha = null; tasks.push([day, id, t]); }
+      });
+    });
+    tasks.forEach(([day, id, t]) => syncTaskReminder(day, id, t));
+    saveLocal();
+    renderAll();
+    toast(replace ? '♻️ Copia recuperada' : '➕ Copia añadida a lo que había', 3500);
   }
 
   // Preferencias de pantalla de este móvil (tamaño de letra y aspecto).
