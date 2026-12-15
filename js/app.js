@@ -1172,14 +1172,66 @@
     return `${location.origin}${location.pathname}?unirse=${cfg.casaId}.${codigo}`;
   }
 
-  async function leaveHouse() {
+  // Qué pasa si salgo de una casa: si soy la última persona, se borra la casa entera;
+  // si soy el único admin, el rol pasa al miembro más antiguo para que la casa no se quede sin admin.
+  async function getLeavePlan(casaId) {
+    const members = (await houseRef(casaId, 'miembros').once('value')).val() || {};
+    const me = members[currentUser.uid] || {};
+    const others = Object.entries(members).filter(([u]) => u !== currentUser.uid)
+      .sort((a, b) => (a[1].desde || 0) - (b[1].desde || 0));
+    const otherAdmins = others.filter(([, m]) => m.rol === 'admin');
+    return {
+      isLast: others.length === 0,
+      heir: (me.rol === 'admin' && others.length && !otherAdmins.length) ? { uid: others[0][0], nombre: others[0][1].nombre } : null
+    };
+  }
+
+  // Borra todo lo de una casa en la nube (datos, invitaciones, nombre y mi ficha de miembro).
+  async function deleteHouseCompletely(casaId) {
+    const invites = (await houseRef(casaId, 'invitaciones').once('value')).val() || {};
+    const updates = { [`hogares/${casaId}/datos`]: null };
+    Object.keys(invites).forEach(c => { updates[`hogares/${casaId}/invitaciones/${c}`] = null; });
+    try {
+      await fb.db.ref().update({ ...updates, [`hogares/${casaId}/info`]: null });
+    } catch (e) {
+      await fb.db.ref().update(updates); // sin ser admin no se puede borrar el nombre: se borra lo demás
+    }
+    await houseRef(casaId, `miembros/${currentUser.uid}`).remove();
+  }
+
+  // Sale de una casa en la nube según el plan. Lanza un error si algo falla.
+  async function leaveHouseCloud(casaId, plan) {
+    if (plan.isLast) {
+      await deleteHouseCompletely(casaId);
+    } else {
+      if (plan.heir) await houseRef(casaId, `miembros/${plan.heir.uid}/rol`).set('admin');
+      await houseRef(casaId, `miembros/${currentUser.uid}`).remove();
+    }
+    await myHousesRef(casaId).remove();
+  }
+
+  async function confirmAndLeaveHouse() {
+    let plan;
+    try { plan = await getLeavePlan(cfg.casaId); }
+    catch (e) { toast('⚠️ No se pudo comprobar la casa. ¿Hay internet?'); return; }
+    const nombre = cfg.casaNombre || 'la casa';
+    const msg = plan.isLast
+      ? `Eres la última persona de "${nombre}". Si sales, se borrarán para siempre todos sus datos (calendario, compra, recetas...). ¿Salir y borrar la casa?`
+      : `¿Salir de "${nombre}"? Dejarás de ver sus datos en este móvil. Para volver necesitarás una invitación nueva.` +
+        (plan.heir ? `\n\n${plan.heir.nombre} pasará a ser admin de la casa.` : '');
+    if (!confirm(msg)) return;
+    closeModal();
+    await leaveHouse(plan);
+  }
+
+  async function leaveHouse(plan) {
     const casaId = cfg.casaId;
     const nombre = cfg.casaNombre;
     stopCloud();
     try {
-      await houseRef(casaId, `miembros/${currentUser.uid}`).remove();
-      await myHousesRef(casaId).remove();
+      await leaveHouseCloud(casaId, plan || await getLeavePlan(casaId));
     } catch (err) {
+      console.warn('No se pudo salir de la casa', err);
       toast('⚠️ No se pudo salir de la casa. ¿Hay internet?');
       connectCloud(false);
       return;
@@ -4154,11 +4206,7 @@
 
     if (!inHouse) return;
 
-    document.getElementById('btnLeaveHouse').onclick = async () => {
-      if (!confirm(`¿Salir de "${cfg.casaNombre}"? Dejarás de ver sus datos en este móvil. Para volver necesitarás una invitación nueva.`)) return;
-      closeModal();
-      await leaveHouse();
-    };
+    document.getElementById('btnLeaveHouse').onclick = () => confirmAndLeaveHouse();
 
     document.getElementById('btnInvite').onclick = async (e) => {
       const btn = e.currentTarget;
@@ -4210,8 +4258,18 @@
           ${avatarHtml(m.nombre, m.foto)}
           <span class="member-name">${esc(m.nombre)}${mUid === currentUser.uid ? ' <span class="member-tag">(tú)</span>' : ''}</span>
           ${m.rol === 'admin' ? '<span class="member-tag">Admin</span>' : ''}
+          ${amAdmin && mUid !== currentUser.uid && m.rol !== 'admin' ? `<button type="button" class="btn btn-ghost btn-xs" data-make-admin="${esc(mUid)}" data-name="${esc(m.nombre)}">Hacer admin</button>` : ''}
           ${amAdmin && mUid !== currentUser.uid ? `<button type="button" class="btn btn-ghost btn-xs" data-expel="${esc(mUid)}" data-name="${esc(m.nombre)}">Quitar</button>` : ''}
         </div>`).join('');
+
+    membersEl.querySelectorAll('[data-make-admin]').forEach(btn => {
+      btn.onclick = async () => {
+        if (!confirm(`¿Hacer admin a ${btn.dataset.name}? Podrá cambiar el nombre de la casa y quitar miembros.`)) return;
+        try { await houseRef(casaId, `miembros/${btn.dataset.makeAdmin}/rol`).set('admin'); toast(`${btn.dataset.name} ya es admin`); }
+        catch (e) { toast('⚠️ No se pudo. ¿Están puestas las reglas nuevas de Firebase?', 4000); }
+        loadHouseDetails();
+      };
+    });
 
     membersEl.querySelectorAll('[data-expel]').forEach(btn => {
       btn.onclick = async () => {
