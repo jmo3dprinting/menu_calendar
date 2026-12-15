@@ -977,6 +977,8 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
 }
 .inv-fridge { background: var(--blue-soft); color: var(--blue); }
 .inv-freezer { background: #ede9fe; color: #6d28d9; }
+.cooked-age.age-warn { color: var(--amber); font-weight: 700; }
+.cooked-age.age-old { color: var(--danger); font-weight: 700; }
 .inv-ready { background: var(--green-soft); color: var(--green); }
 .inv-almost { background: var(--amber-soft); color: var(--amber); }
 

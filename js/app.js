@@ -2926,6 +2926,44 @@
     });
   });
 
+  // Días que lleva guardado un plato y si conviene comérselo ya.
+  const FRIDGE_WARN_DAYS = 3;   // en la nevera: 3-4 días como mucho
+  const FREEZER_WARN_DAYS = 90; // en el congelador: unos 3 meses
+
+  function daysSince(dateKey) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey || '')) return null;
+    const today = parseDateKey(toDateKey(new Date()));
+    return Math.round((today - parseDateKey(dateKey)) / 86400000);
+  }
+
+  function ageText(days) {
+    if (days === null) return '';
+    if (days <= 0) return 'hoy';
+    if (days === 1) return 'ayer';
+    if (days < 60) return `hace ${days} días`;
+    return `hace ${Math.round(days / 30)} meses`;
+  }
+
+  function cookedAgeLevel(c) {
+    const days = daysSince(c.date);
+    if (days === null) return '';
+    const limit = c.location === 'Congelador' ? FREEZER_WARN_DAYS : FRIDGE_WARN_DAYS;
+    if (days > limit) return 'old';
+    if (days === limit) return 'warn';
+    return '';
+  }
+
+  function cookedAgeHtml(c) {
+    const days = daysSince(c.date);
+    if (days === null) return '';
+    const level = cookedAgeLevel(c);
+    const tip = level === 'old'
+      ? (c.location === 'Congelador' ? ' · mejor gastarlo pronto' : ' · ¿sigue bien?')
+      : level === 'warn' ? (c.location === 'Congelador' ? '' : ' · cómelo hoy o congélalo') : '';
+    const cls = level === 'old' ? 'age-old' : level === 'warn' ? 'age-warn' : '';
+    return ` · <span class="cooked-age ${cls}" title="${esc(formatShortDateKey(c.date))}">${level ? '⚠️ ' : ''}${esc(ageText(days))}${tip}</span>`;
+  }
+
   function renderInventory() {
     document.querySelectorAll('[data-inv-tab]').forEach(b => {
       b.classList.toggle('active', b.dataset.invTab === state.invSubTab);
@@ -2935,7 +2973,9 @@
     });
 
     const cookedEl = document.getElementById('cookedList');
-    const cookedEntries = Object.entries(data.inventory.cooked || {});
+    // Lo más antiguo primero: es lo que antes hay que comerse.
+    const cookedEntries = Object.entries(data.inventory.cooked || {})
+      .sort((a, b) => String(a[1].date || '').localeCompare(String(b[1].date || '')));
     document.getElementById('cntInvCooked').textContent = cookedEntries.length;
 
     cookedEl.innerHTML = '';
@@ -2953,7 +2993,7 @@
             <div class="entry-meta">
               <span class="inv-badge ${locClass}">${locIcon} ${esc(c.location || 'Nevera')}</span>
               · <strong>${Number(c.portions || 1)} rac.</strong>
-              ${c.date ? ' · ' + esc(c.date) : ''}
+              ${cookedAgeHtml(c)}
             </div>
           </div>
           <div class="row-gap" style="gap:4px;">
