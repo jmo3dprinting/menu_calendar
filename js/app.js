@@ -652,7 +652,7 @@
     }
 
     const listHtml = incoming.length === 0
-      ? '<div class="empty-msg">No hay notificaciones nuevas.<br><span style="font-size:0.76rem;">Se te avisará si otro usuario borra o mueve tu programación, o crea/mueve una tarea.</span></div>'
+      ? '<div class="empty-msg">No hay notificaciones nuevas.<br><span style="font-size:0.76rem;">Aquí verás lo que añade, cambia o borra el resto de la familia: comidas, tareas, recetas y platos hechos.</span></div>'
       : incoming.map(([id, n]) => {
           const parts = formatNotifParts(n);
           const isUnread = !notifMeta.readIds[id];
