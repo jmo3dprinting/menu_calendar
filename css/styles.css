@@ -358,6 +358,8 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
   touch-action: pan-y;
 }
 .week-title { font-weight: 700; font-size: 0.95rem; text-align: center; flex: 1; text-transform: capitalize; }
+.week-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.week-actions .btn { flex: 1 1 auto; white-space: nowrap; }
 .seg-toggle {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

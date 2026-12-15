@@ -2504,6 +2504,119 @@
     wg.scrollLeft = Math.min(max, Math.max(0, target));
   }
 
+  // ---------------- COMPRA DEL MENÚ DE LA SEMANA ----------------
+  // Junta los ingredientes de las recetas programadas en la semana, suma cantidades
+  // y deja sin marcar lo que ya está en la lista o en casa.
+  const BASIC_INGREDIENT_RE = /^(sal|agua|pimienta|aceite)\b/;
+
+  function weekRange(weekOffset) {
+    const mon = getMonday(new Date(), weekOffset);
+    const days = [];
+    for (let i = 0; i < 7; i++) { const d = new Date(mon); d.setDate(mon.getDate() + i); days.push(toDateKey(d)); }
+    return days;
+  }
+
+  function weekShoppingList(weekOffset) {
+    const groups = [];
+    const noRecipe = [];
+    weekRange(weekOffset).forEach(day => {
+      ['desayuno', 'comida', 'cena'].forEach(slot => {
+        Object.values(data.calendar[day]?.[slot] || {}).forEach(entry => {
+          const r = entry && entry.recipeId && data.recipes[entry.recipeId];
+          if (!r) { if (entry && entry.title) noRecipe.push(`${entry.title} (${formatShortDateKey(day)})`); return; }
+          (r.ingredients || []).forEach(ing => {
+            const o = normalizeIng(ing);
+            if (!o.name || BASIC_INGREDIENT_RE.test(norm(o.name))) return;
+            let g = groups.find(x => sameExactProduct(x.name, o.name));
+            if (!g) { g = { name: o.name, totals: {}, texts: [], dishes: new Set() }; groups.push(g); }
+            g.dishes.add(r.title);
+            let n = parseQty(o.qty), unit = o.unit || '';
+            if (unit === 'al gusto' || n === null) {
+              const t = getIngQtyText(o);
+              if (t && !g.texts.includes(t)) g.texts.push(t);
+              return;
+            }
+            if (unit === 'kg') { n *= 1000; unit = 'g'; }
+            if (unit === 'l') { n *= 1000; unit = 'ml'; }
+            g.totals[unit] = (g.totals[unit] || 0) + n;
+          });
+        });
+      });
+    });
+    groups.forEach(g => {
+      const parts = Object.entries(g.totals).map(([unit, n]) => {
+        if (unit === 'g' && n >= 1000) return `${formatQty(n / 1000)} kg`;
+        if (unit === 'ml' && n >= 1000) return `${formatQty(n / 1000)} l`;
+        return unit ? `${formatQty(n)} ${unit}` : formatQty(n);
+      });
+      g.qty = [...parts, ...g.texts].join(' + ').slice(0, 60);
+    });
+    groups.sort((a, b) => guessShopCat(a.name).localeCompare(guessShopCat(b.name)) || a.name.localeCompare(b.name));
+    return { groups, noRecipe };
+  }
+
+  function openWeekShoppingModal(weekOffset = state.weekOffset, skipHistory = false) {
+    const days = weekRange(weekOffset);
+    const fmt = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' });
+    const label = `${fmt.format(parseDateKey(days[0]))} – ${fmt.format(parseDateKey(days[6]))}`;
+    const { groups, noRecipe } = weekShoppingList(weekOffset);
+
+    const rows = groups.map((g, idx) => {
+      const inList = Boolean(findPendingShop(g.name));
+      const atHome = !inList && findPantryMatches(g.name).length > 0;
+      const note = inList ? '🛒 ya en la lista' : atHome ? '🥦 en casa' : '';
+      return `
+        <label class="ing-check-row" style="margin:0; font-weight:500; color:var(--text); cursor:pointer;">
+          <div class="row-gap" style="flex:1; align-items:flex-start;">
+            <input type="checkbox" class="check-box week-pick" data-idx="${idx}" ${note ? '' : 'checked'} />
+            <span>
+              <strong>${esc(g.name)}</strong>${g.qty ? ` <span style="color:var(--primary-dark);">(${esc(g.qty)})</span>` : ''}
+              ${note ? ` <span class="ing-note">${note}</span>` : ''}
+              <br><span class="ing-note">para ${esc([...g.dishes].join(', '))}</span>
+            </span>
+          </div>
+        </label>`;
+    }).join('');
+
+    openModal(`
+      <div class="modal-head">
+        <h2>🛒 Compra del menú</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <div class="week-bar" style="margin-bottom:8px;">
+        <button type="button" class="btn btn-ghost btn-sm" id="btnWSPrev" aria-label="Semana anterior">◀</button>
+        <div class="week-title">${esc(label)}</div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnWSNext" aria-label="Semana siguiente">▶</button>
+      </div>
+      ${groups.length ? `
+        <p class="settings-hint" style="margin-top:0;">Ingredientes de las recetas programadas esa semana. Lo que ya tenéis sale sin marcar.</p>
+        <div style="max-height:46vh; overflow-y:auto; margin-bottom:10px;">${rows}</div>
+        <button type="button" class="btn btn-primary btn-block" id="btnWSAdd">Añadir marcados a la compra</button>
+      ` : `<div class="empty-msg">No hay recetas con ingredientes programadas esa semana.<br>Pon comidas eligiendo una receta guardada para que salgan aquí.</div>`}
+      ${noRecipe.length ? `<div class="settings-hint">Sin receta (no cuentan): ${esc(noRecipe.slice(0, 6).join(', '))}${noRecipe.length > 6 ? '...' : ''}</div>` : ''}
+    `, { skipHistory, onRestore: () => openWeekShoppingModal(weekOffset, true) });
+
+    document.getElementById('btnWSPrev').onclick = () => openWeekShoppingModal(weekOffset - 1, true);
+    document.getElementById('btnWSNext').onclick = () => openWeekShoppingModal(weekOffset + 1, true);
+    const addBtn = document.getElementById('btnWSAdd');
+    if (addBtn) addBtn.onclick = () => {
+      let added = 0, already = 0;
+      sheet.querySelectorAll('.week-pick:checked').forEach(cb => {
+        const g = groups[Number(cb.dataset.idx)];
+        if (!g) return;
+        const res = addShoppingItem(g.name, g.qty);
+        if (res.status === 'added') added++; else already++;
+      });
+      saveLocal();
+      closeModal();
+      renderShopping();
+      toast(shopAddSummary(added, already), 3500);
+    };
+  }
+
+  document.getElementById('btnWeekShop').onclick = () => openWeekShoppingModal(state.weekOffset);
+  document.getElementById('btnShopFromMenu').onclick = () => openWeekShoppingModal(0);
+
   document.getElementById('btnShareWeek').onclick = async () => {
     const mon = getMonday(new Date(), state.weekOffset);
     const fmt = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'short' });

@@ -95,10 +95,12 @@
         </div>
       </div>
       <div class="cal-swipe-content">
-        <div class="row-gap" style="justify-content:space-between; margin-bottom:10px;">
-          <span style="font-size:0.73rem; color:var(--muted);">Tira desde Lunes ◀ o Domingo ▶ para cambiar semana</span>
-          <button class="btn btn-soft btn-sm" id="btnShareWeek" style="white-space:nowrap;">📲 Copiar menú</button>
+        <div class="week-actions">
+          <button class="btn btn-soft btn-sm" id="btnShareWeek">📲 Copiar menú</button>
+          <button class="btn btn-soft btn-sm" id="btnWeekShop">🛒 Compra del menú</button>
+          <button class="btn btn-soft btn-sm" id="btnCopyWeek">📋 Repetir semana</button>
         </div>
+        <div style="font-size:0.73rem; color:var(--muted); margin-bottom:10px;">Tira desde Lunes ◀ o Domingo ▶ para cambiar semana</div>
         <div class="week-grid" id="weekGrid"></div>
       </div>
     </div>
@@ -163,6 +165,7 @@
         </div>
         <div class="shop-dup-hint" id="shopDupHint" role="status" hidden></div>
       </form>
+      <button type="button" class="btn btn-ghost btn-sm btn-block" id="btnShopFromMenu" style="margin-top:10px;">📅 Añadir lo que falta para el menú de la semana</button>
     </div>
 
     <div class="swipe-hint">← Desliza izq. para borrar · dcha. para marcar →</div>
