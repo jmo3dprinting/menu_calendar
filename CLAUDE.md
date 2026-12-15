@@ -29,6 +29,7 @@ No hay compilación ni `npm`: son archivos estáticos que el navegador abre tal 
 | Archivo | Qué contiene |
 |---|---|
 | `index.html` | La estructura de las pantallas (HTML). |
+| `privacidad.html`, `borrar-cuenta.html` | Política de privacidad y cómo borrar la cuenta (las pide Google Play). Estilo en `css/pagina-legal.css`. |
 | `css/styles.css` | Todo el aspecto visual (colores, tamaños...). Variables de color en `:root`. |
 | `js/app.js` | Toda la lógica, dentro de una única función `(() => { ... })()`. |
 | `js/firebase-config.js` | Datos de conexión de Firebase, clave pública de avisos y dirección del programa de avisos (no son secretos). |
@@ -46,7 +47,10 @@ Si cambias el logo, cambia **a la vez** `APP_LOGO_SVG` en `js/app.js` y `icons/i
 
 - Todo el estado de la casa activa vive en el objeto `data` de `js/app.js`:
   `calendar/{AAAA-MM-DD}/{desayuno|comida|cena|tareas}/{id}`, `shopping/{id}`, `recipes/{id}`,
-  `inventory/{cooked|pantry|cookable}/{id}`, `notifications/{id}`.
+  `inventory/{cooked|pantry|cookable}/{id}`, `notifications/{id}`,
+  `categorias/{producto}` (sección del súper que la familia eligió para ese producto).
+- Las tareas que se repiten son tareas normales con el mismo campo `serie` (y `repite`). Las recetas pueden tener `raciones`.
+- Los cambios hechos sin conexión se guardan en una cola (`nuestra_cocina_pending_v1`) y se suben al reconectar.
 - Se guarda en `localStorage` (claves `nuestra_cocina_*_v1`) y, con sesión iniciada y casa elegida, en
   **Firebase Realtime Database** con el **SDK oficial** (`firebase-*-compat.js` desde gstatic, versión fija en `index.html`).
   Todas las escrituras pasan por `cloudWrite(ruta, 'PUT'|'PATCH'|'DELETE', valor)`.
@@ -60,7 +64,9 @@ Si cambias el logo, cambia **a la vez** `APP_LOGO_SVG` en `js/app.js` y `icons/i
 - Inicio de sesión **solo con Google** (Firebase Authentication). También se puede «Usar sin cuenta (solo en este móvil)».
 - Avisos con la app cerrada: la app llama a `POST {NC_AVISOS_URL}/avisar` (programa de `worker/`, en Cloudflare), que comprueba
   la sesión y que la persona es de la casa, y manda el aviso por **Firebase Cloud Messaging** al resto de miembros.
-  El mismo programa revisa `recordatorios/` cada minuto. Se publica solo con `.github/workflows/worker.yml` al fusionar en `main`.
+  El mismo programa revisa `recordatorios/` cada minuto y, cada día a las 8:00 UTC, avisa de los platos con 3 días en la nevera
+  o 90 en el congelador. Se publica solo con `.github/workflows/worker.yml` al fusionar en `main`.
+- App Check es opcional: se activa poniendo la clave de reCAPTCHA v3 en `NC_APPCHECK_KEY` (`js/firebase-config.js`).
 - Los datos de conexión (Firebase, clave VAPID, dirección del programa de avisos) están en `js/firebase-config.js`.
   Guía paso a paso para configurarlo todo: [docs/CONFIGURAR_NUBE_Y_AVISOS.md](docs/CONFIGURAR_NUBE_Y_AVISOS.md).
 - Las fotos de recetas se guardan como texto (JPEG en base64, máx. 480 px) dentro de la propia receta (máx. 400 000 caracteres por reglas).

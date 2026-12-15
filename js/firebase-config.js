@@ -21,3 +21,7 @@ window.NC_VAPID_KEY = 'BO0AL4uvLuu-OtbNpDI55Lkg2WCS2Lev9OExRndLOSWolTU7Q0R27LMIo
 
 // Dirección del programa de avisos en Cloudflare (acaba en .workers.dev). Vacía = sin avisos con la app cerrada.
 window.NC_AVISOS_URL = 'https://nuestra-cocina-avisos.jmo3dprinting.workers.dev';
+
+// App Check (opcional, protección extra): clave de sitio de reCAPTCHA v3 registrada para la dirección de la app.
+// Vacía = App Check desactivado. Pasos en docs/CONFIGURAR_NUBE_Y_AVISOS.md («App Check»).
+window.NC_APPCHECK_KEY = '';

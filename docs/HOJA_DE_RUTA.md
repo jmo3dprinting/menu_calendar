@@ -6,24 +6,26 @@ Cada punto marcado con 🔖 está pensado para convertirse en una issue con `/cr
 
 ---
 
-## Dónde estamos (diciembre 2026)
+## Dónde estamos (15 de diciembre de 2026)
 
-- La app es una página web (HTML + CSS + JavaScript) sin compilación.
-- Ya está separada en archivos (`index.html`, `css/styles.css`, `js/app.js`) y tiene **manifest e iconos reales**,
-  que son la base para poder instalarla en el móvil y empaquetarla para Play Store.
-- Los datos se sincronizan con **Firebase Realtime Database** (plan gratuito Spark) bajo `casas/<código de casa>`.
-- **No hay inicio de sesión.** El "código de casa" es lo único que separa los datos de una familia de los de otra.
+- La app es una página web (HTML + CSS + JavaScript) sin compilación, con **manifest, iconos y service worker**:
+  se instala en el móvil y abre sin internet.
+- **Inicio de sesión con Google** (Firebase Authentication) y **casas con miembros**: cada casa tiene admin, miembros e
+  invitaciones que caducan a los 7 días. Las reglas de seguridad solo dejan entrar a los miembros.
+- Se usa el **SDK oficial de Firebase** y los cambios hechos **sin conexión se guardan** y se suben al volver internet.
+- **Avisos con la app cerrada** (Firebase Cloud Messaging) enviados por un programa en Cloudflare Workers:
+  cambios de la familia, recordatorios de tareas a su hora y platos que llevan muchos días en la nevera.
+- **Copia de seguridad** (descargar y recuperar), **borrar cuenta** desde la app, **política de privacidad** y página
+  de borrado: lo que pide Google Play (4.2 y 4.3).
+- **App Check** preparado: se activa al poner la clave de reCAPTCHA (ver la guía de configuración).
+- Lo que queda para Google Play: correo de contacto en la ficha, cuenta de desarrollador, empaquetar con PWABuilder
+  y la prueba cerrada de 14 días.
 
-### El problema de seguridad, en sencillo
-
-Hoy la base de datos funciona como un trastero con la puerta abierta: quien tenga la dirección
-(que va dentro del enlace de invitación de WhatsApp) puede **leer, cambiar o borrar** los datos.
-Además, si al crearla elegiste **"modo de prueba"**, Firebase **cierra el acceso automáticamente a los 30 días**
-y la sincronización dejará de funcionar de golpe.
+> Las fases 1 y 2 de abajo se escribieron cuando la app no tenía inicio de sesión. Se dejan como historia; están hechas.
 
 ---
 
-## Fase 1 · Tapar agujeros ya (sin tocar código) — 15 minutos
+## Fase 1 · Tapar agujeros ya (sin tocar código) — ✅ superada por la fase 2
 
 Se hace en la consola de Firebase, no en el código:
 
@@ -61,14 +63,14 @@ entrar en una casa a quien sea miembro de ella.
 
 | # | Qué | Por qué |
 |---|---|---|
-| 🔖 2.1 | **Un único proyecto Firebase "oficial"**, con su configuración dentro de la app | En Play Store nadie va a crear su propio Firebase y pegar una URL. Las familias solo crean o se unen a una casa. |
-| 🔖 2.2 | **Firebase Authentication**: empezar con *inicio de sesión anónimo* (invisible para el usuario) y ofrecer *vincular cuenta de Google* para no perder los datos al cambiar de móvil | Sin identidad no se pueden escribir reglas que distingan quién es quién. |
-| 🔖 2.3 | **Casas con miembros e invitaciones**: `casas/{id}/miembros/{uid}` y códigos de invitación que caducan | El enlace de invitación deja de ser una "llave maestra" permanente. |
-| 🔖 2.4 | **Reglas de seguridad por miembro + validación** (tamaño de fotos, longitud de textos, campos permitidos) | Nadie de fuera puede leer ni escribir; nadie puede llenar la base de datos de basura. |
-| 🔖 2.5 | **Pasar de la API REST al SDK oficial de Firebase** (se carga desde internet, sin compilar nada) | Gestiona solo el inicio de sesión, la reconexión y **guarda los cambios hechos sin conexión** para subirlos después (hoy se pierden de la nube). |
-| 🔖 2.6 | **Migración**: pasar los datos de tu casa actual al nuevo formato | Que la familia no pierda nada. |
-| 🔖 2.7 | **Copia de seguridad**: botón para exportar/importar todos los datos de la casa en un archivo | El plan gratuito no hace copias automáticas. |
-| 🔖 2.8 | **App Check** (Play Integrity en Android, reCAPTCHA en web) | Solo tu app puede hablar con tu base de datos, no scripts de terceros. |
+| ✅ 2.1 | **Un único proyecto Firebase "oficial"**, con su configuración dentro de la app | En Play Store nadie va a crear su propio Firebase y pegar una URL. Las familias solo crean o se unen a una casa. |
+| ✅ 2.2 | **Firebase Authentication** (al final, solo con cuenta de Google; también se puede usar sin cuenta, solo en el móvil) | Sin identidad no se pueden escribir reglas que distingan quién es quién. |
+| ✅ 2.3 | **Casas con miembros e invitaciones**: `hogares/{id}/miembros/{uid}` y códigos de invitación que caducan | El enlace de invitación deja de ser una "llave maestra" permanente. |
+| ✅ 2.4 | **Reglas de seguridad por miembro + validación** (tamaño de fotos, longitud de textos, campos permitidos) | Nadie de fuera puede leer ni escribir; nadie puede llenar la base de datos de basura. |
+| ✅ 2.5 | **Pasar de la API REST al SDK oficial de Firebase** (se carga desde internet, sin compilar nada) | Gestiona solo el inicio de sesión, la reconexión y **guarda los cambios hechos sin conexión** para subirlos después (hoy se pierden de la nube). |
+| ✅ 2.6 | **Migración**: pasar los datos de tu casa actual al nuevo formato | Que la familia no pierda nada. |
+| ✅ 2.7 | **Copia de seguridad**: botón para exportar/importar todos los datos de la casa en un archivo | El plan gratuito no hace copias automáticas. |
+| 🟡 2.8 | **App Check** (preparado: falta poner la clave) (Play Integrity en Android, reCAPTCHA en web) | Solo tu app puede hablar con tu base de datos, no scripts de terceros. |
 
 ### Capacidad y costes
 
@@ -88,7 +90,7 @@ Cada móvil con la app abierta es una conexión: da para decenas de familias.
 | # | Qué | Por qué |
 |---|---|---|
 | ✅ 3.0 | Manifest e iconos reales | Hecho. |
-| 🔖 3.1 | **Service worker** (un pequeño programa que guarda la app en el móvil) | La app abre sin internet y es requisito para que Play Store la trate como app. Además arregla las **notificaciones en Android**: hoy la app usa `new Notification()`, que Chrome para Android no permite, así que esos avisos no salen en el móvil. |
+| ✅ 3.1 | **Service worker** (un pequeño programa que guarda la app en el móvil) | La app abre sin internet y es requisito para que Play Store la trate como app. Además arregla las **notificaciones en Android**: hoy la app usa `new Notification()`, que Chrome para Android no permite, así que esos avisos no salen en el móvil. |
 | 🔖 3.2 | **Publicar en Firebase Hosting** con despliegue automático desde GitHub al fusionar en `main` | Gratis en Spark, dirección propia (`<proyecto>.web.app`) y permite el archivo de verificación que pide Google Play (fase 4). |
 | 🔖 3.3 | Dividir `js/app.js` en módulos (calendario, compra, inventario, recetas, sincronización) | Hacer cambios futuros más fácil y seguro. Mejor después de 2.5. |
 
@@ -114,8 +116,8 @@ con la app cerrada), el plan B es **Capacitor**, que mete la web dentro de una a
 | # | Requisito | Notas |
 |---|---|---|
 | 🔖 4.1 | **Cuenta de desarrollador** | 25 USD, pago único, con verificación de identidad. |
-| 🔖 4.2 | **Política de privacidad** publicada en una web | Obligatoria al guardar datos de usuarios. |
-| 🔖 4.3 | **Borrar cuenta y datos** desde la app y desde una web | Obligatorio si la app crea cuentas. |
+| ✅ 4.2 | **Política de privacidad** publicada en una web | Obligatoria al guardar datos de usuarios. Hecha: `privacidad.html` (falta poner el correo de contacto en la ficha de Play). |
+| ✅ 4.3 | **Borrar cuenta y datos** desde la app y desde una web | Obligatorio si la app crea cuentas. Hecho: ⚙️ Familia → Borrar cuenta, y la página `borrar-cuenta.html` para la ficha de Play. |
 | 🔖 4.4 | **Ficha de la tienda** | Icono 512×512 (ya está: `icons/icon-512.png`), gráfico destacado 1024×500, capturas de móvil, descripción. |
 | 4.5 | Formulario **"Seguridad de los datos"** y **clasificación de contenido** | Se rellenan en Play Console. |
 | 🔖 4.6 | **Prueba cerrada: al menos 12 personas durante 14 días seguidos** | Obligatorio para cuentas personales nuevas antes de publicar para todo el mundo ([ayuda de Google](https://support.google.com/googleplay/android-developer/answer/14151465?hl=es)). La familia y amigos sirven. |
@@ -125,9 +127,8 @@ con la app cerrada), el plan B es **Capacitor**, que mete la web dentro de una a
 
 ## Orden recomendado
 
-1. Fase 1 (hoy mismo, en la consola de Firebase).
-2. 3.1 Service worker (mejora ya el uso en casa: sin conexión y notificaciones en Android).
-3. Fase 2 completa, en el orden de la tabla.
-4. 3.2 Firebase Hosting.
-5. Fase 4.
-6. 3.3 cuando el código empiece a hacerse difícil de tocar.
+1. ~~Fase 1~~, ~~3.1 Service worker~~ y ~~fase 2~~: hechas (falta poner la clave de App Check, 2.8, cuando se quiera).
+2. 4.1 Cuenta de desarrollador y correo de contacto para la ficha (y la política de privacidad).
+3. 3.2 Publicar en Firebase Hosting o dejar GitHub Pages y publicar ahí `.well-known/assetlinks.json`.
+4. Resto de la fase 4: empaquetar con PWABuilder, ficha, prueba cerrada de 14 días.
+5. 3.3 cuando el código empiece a hacerse difícil de tocar.

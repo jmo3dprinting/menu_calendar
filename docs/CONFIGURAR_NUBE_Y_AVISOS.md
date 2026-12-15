@@ -88,6 +88,57 @@ Cuando Claude te diga que el programa ya está publicado:
 
 ---
 
+## Parte C · Cuando cambian las reglas o el programa de avisos
+
+### C1. Pegar las reglas nuevas
+
+Cada vez que Claude cambie [`database.rules.json`](../database.rules.json) te lo dirá. Hay que pegarlas a mano:
+
+1. Firebase → **Realtime Database → Reglas**.
+2. Copia en un Bloc de notas las reglas que hay ahora (por si hay que volver atrás).
+3. Copia **todo** el contenido de `database.rules.json`, pégalo sustituyendo las reglas y pulsa **Publicar**.
+
+Cambios de diciembre de 2026 que necesitan las reglas nuevas:
+
+- **«Hacer admin»** a otra persona de la casa (y que la casa no se quede sin admin al salir).
+- **Secciones de la compra que se recuerdan** (zona `categorias`).
+
+Sin las reglas nuevas, esas dos cosas dan el aviso «La nube no aceptó el cambio»; el resto funciona igual.
+
+### C2. Programa de avisos
+
+El programa de `worker/` se publica solo al fusionar en `main` (no hay que hacer nada). Desde diciembre de 2026
+tiene una segunda tarea programada, cada mañana, para avisar de los platos que llevan 3 días en la nevera.
+
+---
+
+## Parte D · App Check (opcional, protección extra)
+
+App Check hace que **solo vuestra app** pueda hablar con la base de datos (no un programa hecho por otra persona
+con los datos de conexión, que son públicos). Es recomendable antes de publicar en Google Play.
+
+1. Entra en [g.co/recaptcha/admin](https://www.google.com/recaptcha/admin/create) con tu cuenta de Google.
+2. Etiqueta: `Nuestra Cocina`. Tipo: **reCAPTCHA v3** (basado en puntuación).
+3. Dominios: `jmo3dprinting.github.io` y `localhost`. Pulsa **Enviar**.
+4. Copia la **clave de sitio** (no es secreta) y pégala en el chat: Claude la pone en `NC_APPCHECK_KEY`
+   (`js/firebase-config.js`). La **clave secreta** que aparece al lado **no** la pegues en ningún sitio que no sea el paso 6.
+5. Firebase → **Compilación → App Check → Apps** → tu app web → **reCAPTCHA** → pega la **clave secreta** → **Guardar**.
+6. Espera unos días con la app publicada y mira en **App Check → APIs → Realtime Database** que casi todas las
+   peticiones salen como «verificadas». Entonces pulsa **Aplicar** (Enforce).
+
+> ⚠️ No pulses **Aplicar** antes de que la versión con la clave esté en `main`: los móviles con la versión anterior
+> dejarían de sincronizar. El programa de avisos no se ve afectado (entra con la cuenta de servicio).
+
+---
+
+## Parte E · Correo de contacto (Google Play)
+
+La política de privacidad (`privacidad.html`) y la página de borrar cuenta (`borrar-cuenta.html`) remiten al
+**correo de contacto de la ficha de Google Play**. Cuando crees la cuenta de desarrollador, decide qué correo quieres
+que vea la gente; si quieres, Claude lo puede escribir también en esas dos páginas.
+
+---
+
 ## Si algo va mal
 
 - **«Esta dirección no está autorizada en Firebase»** al entrar → revisa A2.4.

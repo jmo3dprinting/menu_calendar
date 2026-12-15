@@ -165,6 +165,7 @@
   };
 
   const appBootTime = Date.now();
+  let startTarget = null; // sitio al que ir al abrir la app desde un aviso
   let undoState = null;
   let shopCatManualOverride = false;
   let suppressNextClickUntil = 0;
@@ -255,8 +256,34 @@
     return null;
   }
 
+  // Sección aprendida: si la familia ya puso este producto en otra sección, se recuerda (data.categorias).
+  function catKey(name) {
+    return productWords(name).join(' ').slice(0, 60);
+  }
+  function learnedShopCat(name) {
+    const key = catKey(name);
+    const cat = key && data.categorias ? data.categorias[key] : null;
+    return cat && SHOP_AISLES.some(a => a.name === cat) ? cat : null;
+  }
+  function learnShopCat(name, cat) {
+    const key = catKey(name);
+    if (!key || !SHOP_AISLES.some(a => a.name === cat)) return;
+    data.categorias = data.categorias || {};
+    if (cat === (detectShopCat(name) || '📦 Otros')) {
+      // Coincide con lo que la app ya adivina: no hace falta recordarlo.
+      if (!data.categorias[key]) return;
+      delete data.categorias[key];
+      cloudWrite(`categorias/${key}`, 'DELETE');
+    } else {
+      if (data.categorias[key] === cat) return;
+      data.categorias[key] = cat;
+      cloudWrite(`categorias/${key}`, 'PUT', cat);
+    }
+    saveLocal();
+  }
+
   function guessShopCat(ingName) {
-    return detectShopCat(ingName) || '📦 Otros';
+    return learnedShopCat(ingName) || detectShopCat(ingName) || '📦 Otros';
   }
 
   // Ingredientes estructurados
@@ -365,6 +392,7 @@
     data.inventory.pantry = data.inventory.pantry || {};
     data.inventory.cookable = data.inventory.cookable || {};
     data.notifications = data.notifications || {};
+    data.categorias = data.categorias || {};
   }
 
   // Captura de clics accidental tras deslizar
@@ -415,7 +443,36 @@
   function applyTabUI() {
     document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === state.activeTab));
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + state.activeTab));
+    updateWakeLock();
   }
+
+  // ---- Pantalla encendida en la compra (si el móvil lo permite) ----
+  let wakeLockSentinel = null;
+  let wakeLockBusy = false;
+  let wakeLockAgain = false;
+  async function updateWakeLock() {
+    if (!('wakeLock' in navigator)) return;
+    if (wakeLockBusy) { wakeLockAgain = true; return; }
+    const want = Boolean(cfg.keepAwake) && state.activeTab === 'shopping' && document.visibilityState === 'visible';
+    wakeLockBusy = true;
+    try {
+      if (want && !wakeLockSentinel) {
+        wakeLockSentinel = await navigator.wakeLock.request('screen');
+        wakeLockSentinel.addEventListener('release', () => { wakeLockSentinel = null; });
+      } else if (!want && wakeLockSentinel) {
+        const s = wakeLockSentinel;
+        wakeLockSentinel = null;
+        await s.release();
+      }
+    } catch (e) {
+      wakeLockSentinel = null; // p. ej. con el modo ahorro de batería
+    } finally {
+      wakeLockBusy = false;
+      if (wakeLockAgain) { wakeLockAgain = false; updateWakeLock(); }
+    }
+  }
+  // El móvil suelta el bloqueo al salir de la app: se vuelve a pedir al volver.
+  document.addEventListener('visibilitychange', updateWakeLock);
 
   function navigateState(changes) {
     let changed = false;
@@ -568,8 +625,67 @@
           icon: '📦',
           text: `${actor} movió la tarea "${n.title}" (${formatShortDateKey(n.fromDate)} → ${formatShortDateKey(n.toDate)})`
         };
+      case 'task_edited':
+        return {
+          icon: '✏️',
+          text: `${actor} cambió ${taskOwnerText}: "${n.title}" (${formatShortDateKey(n.date)})`
+        };
+      case 'meal_edited':
+        return {
+          icon: '✏️',
+          text: `${actor} cambió ${ownerText}: "${n.title}" (${formatShortDateKey(n.date)}${slotLabel ? ' · ' + slotLabel : ''})`
+        };
+      case 'week_copied':
+        return {
+          icon: '📋',
+          text: `${actor} repitió el menú en la semana del ${n.title}`
+        };
       default:
         return { icon: '🔔', text: `${actor} actualizó el calendario` };
+    }
+  }
+
+  // A dónde lleva un aviso: { dia } | { receta } | { ir: 'inventario' }.
+  function notifTarget(n) {
+    if (!n) return {};
+    if (n.kind === 'recipe_added') return n.recipeId ? { receta: n.recipeId } : { ir: 'recetas' };
+    if (n.kind === 'cooked_added') return { ir: 'inventario' };
+    const dia = n.toDate || n.date;
+    return /^\d{4}-\d{2}-\d{2}$/.test(dia || '') ? { dia } : {};
+  }
+
+  // Dirección para abrir la app en ese sitio desde un aviso del móvil.
+  function targetUrl(t) {
+    if (t.dia) return `./?dia=${t.dia}`;
+    if (t.receta) return `./?receta=${encodeURIComponent(t.receta)}`;
+    if (t.ir) return `./?ir=${t.ir}`;
+    return './';
+  }
+
+  function targetFromParams(params) {
+    const dia = params.get('dia');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dia || '')) return { dia };
+    const receta = params.get('receta');
+    if (receta && /^[-\w]{1,40}$/.test(receta)) return { receta };
+    const ir = params.get('ir');
+    if (['calendario', 'compra', 'inventario', 'recetas'].includes(ir)) return { ir };
+    return null;
+  }
+
+  // Lleva la app al sitio indicado.
+  function goToTarget(t) {
+    if (!t) return;
+    if (t.dia) {
+      state.selectedDate = t.dia;
+      syncOffsetsToSelected();
+      navigateState({ activeTab: 'calendar', calMode: 'day' });
+      window.scrollTo(0, 0);
+    } else if (t.receta) {
+      navigateState({ activeTab: 'recipes' });
+      if (data.recipes[t.receta]) openRecipeDetail(t.receta);
+    } else if (t.ir) {
+      const tab = { calendario: 'calendar', compra: 'shopping', inventario: 'inventory', recetas: 'recipes' }[t.ir];
+      navigateState(tab === 'inventory' ? { activeTab: tab, invSubTab: 'cooked' } : { activeTab: tab });
     }
   }
 
@@ -612,15 +728,19 @@
       if (navigator.vibrate) {
         try { navigator.vibrate([90, 50, 90]); } catch (e) {}
       }
-      showDeviceNotification(`${parts.icon} ${parts.text}`, latestId);
+      // Con la app a la vista basta el mensajito de arriba. Si está en segundo plano y este móvil
+      // no recibe avisos de la nube (que ya llegan solos), se muestra el aviso del sistema.
+      if (document.visibilityState !== 'visible' && !cfg.pushOn) {
+        showDeviceNotification(`${parts.icon} ${parts.text}`, latestId, targetUrl(notifTarget(latestNotif)));
+      }
     }
   }
 
   // Muestra un aviso del sistema. En Android solo funciona a través del service worker;
   // si no está disponible (p. ej. en algún navegador de ordenador antiguo) se usa el aviso clásico.
-  async function showDeviceNotification(body, tag) {
+  async function showDeviceNotification(body, tag, url = './') {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-    const options = { body, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
+    const options = { body, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url } };
     try {
       if ('serviceWorker' in navigator) {
         const reg = await navigator.serviceWorker.getRegistration();
@@ -635,6 +755,19 @@
     if (!/^https:|^http:\/\/(localhost|127\.0\.0\.1)/.test(location.href)) return;
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+    // Mensajes del service worker: se ha pulsado un aviso, o llega uno con la app a la vista.
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      const msg = e.data || {};
+      if (msg.type === 'abrir') {
+        try { goToTarget(targetFromParams(new URL(msg.url, location.href).searchParams)); } catch (err) {}
+      } else if (msg.type === 'aviso') {
+        // Los cambios de la familia ya salen por la nube; aquí solo los recordatorios y avisos de la nevera.
+        if (/^(rec-|nevera-)/.test(msg.tag || '')) {
+          toast(`${msg.title ? msg.title + ': ' : ''}${msg.body || ''}`, 6000);
+          if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (err) {} }
+        }
+      }
     });
   }
 
@@ -652,7 +785,7 @@
     }
 
     const listHtml = incoming.length === 0
-      ? '<div class="empty-msg">No hay notificaciones nuevas.<br><span style="font-size:0.76rem;">Se te avisará si otro usuario borra o mueve tu programación, o crea/mueve una tarea.</span></div>'
+      ? '<div class="empty-msg">No hay notificaciones nuevas.<br><span style="font-size:0.76rem;">Aquí verás lo que añade, cambia o borra el resto de la familia: comidas, tareas, recetas y platos hechos.</span></div>'
       : incoming.map(([id, n]) => {
           const parts = formatNotifParts(n);
           const isUnread = !notifMeta.readIds[id];
@@ -662,7 +795,7 @@
           return `
             <div class="notif-item ${isUnread ? 'unread' : ''}">
               <div class="notif-icon">${parts.icon}</div>
-              <div class="notif-body">
+              <div class="notif-body" data-open-notif="${esc(id)}" role="button" tabindex="0">
                 <div class="notif-text">${esc(parts.text)}</div>
                 <div class="notif-time">${esc(timeStr)}</div>
               </div>
@@ -712,6 +845,16 @@
       };
     }
 
+    // Pulsar un aviso lleva a lo que cuenta (el día del calendario, la receta o los platos hechos).
+    sheet.querySelectorAll('[data-open-notif]').forEach(el => {
+      el.onclick = () => {
+        const n = data.notifications[el.dataset.openNotif];
+        if (!n) return;
+        closeModal();
+        setTimeout(() => goToTarget(notifTarget(n)), 60);
+      };
+    });
+
     sheet.querySelectorAll('[data-dismiss-notif]').forEach(btn => {
       btn.onclick = () => {
         notifMeta.dismissedIds[btn.dataset.dismissNotif] = true;
@@ -750,6 +893,17 @@
     if (typeof firebase === 'undefined' || !conf.apiKey || !conf.databaseURL) return null;
     try {
       const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(conf);
+      // App Check (opcional): solo si hay clave de reCAPTCHA en firebase-config.js.
+      if (window.NC_APPCHECK_KEY && typeof firebase.appCheck === 'function') {
+        try {
+          const provider = firebase.appCheck.ReCaptchaV3Provider
+            ? new firebase.appCheck.ReCaptchaV3Provider(window.NC_APPCHECK_KEY)
+            : window.NC_APPCHECK_KEY;
+          firebase.appCheck(app).activate(provider, true);
+        } catch (e) {
+          console.warn('App Check no se pudo activar', e);
+        }
+      }
       return { app, db: firebase.database(app), auth: firebase.auth(app), conf };
     } catch (e) {
       console.warn('Firebase no disponible', e);
@@ -772,20 +926,62 @@
     return fb.db.ref(path ? `${cloudDataPath()}/${path}` : cloudDataPath());
   }
 
-  // Escribe en la nube. Sin conexión, Firebase guarda el cambio y lo sube al volver internet
-  // (mientras la app siga abierta; lo que hay en el móvil se guarda igualmente en localStorage).
-  function cloudWrite(path, method, payload) {
-    if (!isCloudEnabled()) return Promise.resolve();
-    const ref = cloudRef(path);
-    let op;
-    if (method === 'DELETE') op = ref.remove();
-    else if (method === 'PATCH') op = ref.update(payload);
-    else op = ref.set(payload === undefined ? null : payload);
-    return op.catch(err => {
-      console.warn('Error al sincronizar', path, err);
+  // ---- Cambios pendientes de subir ----
+  // Cada cambio se apunta en el móvil hasta que la nube confirma que lo ha guardado.
+  // Si se cierra la app sin conexión, al volver a abrirla se suben antes de leer la nube,
+  // así no se pierde lo que se hizo sin cobertura (p. ej. marcar la compra en el súper).
+  const PENDING_KEY = 'nuestra_cocina_pending_v1';
+  let pendingOps = (() => {
+    try { const v = JSON.parse(localStorage.getItem(PENDING_KEY) || '[]'); return Array.isArray(v) ? v : []; }
+    catch (e) { return []; }
+  })();
+  const inflightOps = new Set();
+
+  function savePending() {
+    try { localStorage.setItem(PENDING_KEY, JSON.stringify(pendingOps)); } catch (e) {}
+  }
+  function dropPending(k) {
+    inflightOps.delete(k);
+    pendingOps = pendingOps.filter(o => o.k !== k);
+    savePending();
+  }
+  function clearPending() {
+    pendingOps = [];
+    inflightOps.clear();
+    savePending();
+  }
+
+  function runCloudOp(op) {
+    inflightOps.add(op.k);
+    const ref = fb.db.ref(`hogares/${op.casa}/datos${op.path ? '/' + op.path : ''}`);
+    let p;
+    if (op.method === 'DELETE') p = ref.remove();
+    else if (op.method === 'PATCH') p = ref.update(op.payload || {});
+    else p = ref.set(op.payload === undefined ? null : op.payload);
+    return p.then(() => dropPending(op.k)).catch(err => {
+      dropPending(op.k); // un cambio rechazado no se reintenta
+      console.warn('Error al sincronizar', op.path, err);
       toast('⚠️ La nube no aceptó el cambio');
       setSyncUI('error', 'Error al guardar');
     });
+  }
+
+  // Sube lo que quedó pendiente de esta casa (lo de otras casas se descarta).
+  function replayPendingOps() {
+    if (!isCloudEnabled()) return;
+    pendingOps = pendingOps.filter(o => o.casa === cfg.casaId);
+    savePending();
+    pendingOps.filter(o => !inflightOps.has(o.k)).forEach(runCloudOp);
+  }
+
+  // Escribe en la nube. Sin conexión, Firebase sube el cambio al volver internet y, si la app
+  // se cierra antes, se sube al abrirla de nuevo (ver «cambios pendientes»).
+  function cloudWrite(path, method, payload) {
+    if (!isCloudEnabled()) return Promise.resolve();
+    const op = { k: uid(), casa: cfg.casaId, path, method, payload: payload === undefined ? null : payload, t: Date.now() };
+    pendingOps.push(op);
+    savePending();
+    return runCloudOp(op);
   }
 
   function stopCloud() {
@@ -815,8 +1011,15 @@
       return;
     }
 
+    // Primero se suben los cambios hechos sin conexión; Firebase los aplica encima de lo que llegue de la nube.
+    replayPendingOps();
+
     const connRef = fb.db.ref('.info/connected');
-    const connCb = (snap) => { isCloudOnline = snap.val() === true; setOnlineUI(); };
+    const connCb = (snap) => {
+      isCloudOnline = snap.val() === true;
+      setOnlineUI();
+      if (isCloudOnline && pendingOps.length) setSyncUI('connecting', `Subiendo ${pendingOps.length} cambio${pendingOps.length === 1 ? '' : 's'}...`);
+    };
     connRef.on('value', connCb);
     connListener = { ref: connRef, cb: connCb };
 
@@ -928,6 +1131,7 @@
       saveCfg();
       data = emptyData();
       saveLocal();
+      clearPending();
       notifMeta = { readIds: {}, alertedIds: {}, dismissedIds: {} };
       saveNotifMeta();
       renderAll();
@@ -1122,14 +1326,66 @@
     return `${location.origin}${location.pathname}?unirse=${cfg.casaId}.${codigo}`;
   }
 
-  async function leaveHouse() {
+  // Qué pasa si salgo de una casa: si soy la última persona, se borra la casa entera;
+  // si soy el único admin, el rol pasa al miembro más antiguo para que la casa no se quede sin admin.
+  async function getLeavePlan(casaId) {
+    const members = (await houseRef(casaId, 'miembros').once('value')).val() || {};
+    const me = members[currentUser.uid] || {};
+    const others = Object.entries(members).filter(([u]) => u !== currentUser.uid)
+      .sort((a, b) => (a[1].desde || 0) - (b[1].desde || 0));
+    const otherAdmins = others.filter(([, m]) => m.rol === 'admin');
+    return {
+      isLast: others.length === 0,
+      heir: (me.rol === 'admin' && others.length && !otherAdmins.length) ? { uid: others[0][0], nombre: others[0][1].nombre } : null
+    };
+  }
+
+  // Borra todo lo de una casa en la nube (datos, invitaciones, nombre y mi ficha de miembro).
+  async function deleteHouseCompletely(casaId) {
+    const invites = (await houseRef(casaId, 'invitaciones').once('value')).val() || {};
+    const updates = { [`hogares/${casaId}/datos`]: null };
+    Object.keys(invites).forEach(c => { updates[`hogares/${casaId}/invitaciones/${c}`] = null; });
+    try {
+      await fb.db.ref().update({ ...updates, [`hogares/${casaId}/info`]: null });
+    } catch (e) {
+      await fb.db.ref().update(updates); // sin ser admin no se puede borrar el nombre: se borra lo demás
+    }
+    await houseRef(casaId, `miembros/${currentUser.uid}`).remove();
+  }
+
+  // Sale de una casa en la nube según el plan. Lanza un error si algo falla.
+  async function leaveHouseCloud(casaId, plan) {
+    if (plan.isLast) {
+      await deleteHouseCompletely(casaId);
+    } else {
+      if (plan.heir) await houseRef(casaId, `miembros/${plan.heir.uid}/rol`).set('admin');
+      await houseRef(casaId, `miembros/${currentUser.uid}`).remove();
+    }
+    await myHousesRef(casaId).remove();
+  }
+
+  async function confirmAndLeaveHouse() {
+    let plan;
+    try { plan = await getLeavePlan(cfg.casaId); }
+    catch (e) { toast('⚠️ No se pudo comprobar la casa. ¿Hay internet?'); return; }
+    const nombre = cfg.casaNombre || 'la casa';
+    const msg = plan.isLast
+      ? `Eres la última persona de "${nombre}". Si sales, se borrarán para siempre todos sus datos (calendario, compra, recetas...). ¿Salir y borrar la casa?`
+      : `¿Salir de "${nombre}"? Dejarás de ver sus datos en este móvil. Para volver necesitarás una invitación nueva.` +
+        (plan.heir ? `\n\n${plan.heir.nombre} pasará a ser admin de la casa.` : '');
+    if (!confirm(msg)) return;
+    closeModal();
+    await leaveHouse(plan);
+  }
+
+  async function leaveHouse(plan) {
     const casaId = cfg.casaId;
     const nombre = cfg.casaNombre;
     stopCloud();
     try {
-      await houseRef(casaId, `miembros/${currentUser.uid}`).remove();
-      await myHousesRef(casaId).remove();
+      await leaveHouseCloud(casaId, plan || await getLeavePlan(casaId));
     } catch (err) {
+      console.warn('No se pudo salir de la casa', err);
       toast('⚠️ No se pudo salir de la casa. ¿Hay internet?');
       connectCloud(false);
       return;
@@ -1287,7 +1543,7 @@
       await fetch(`${window.NC_AVISOS_URL.replace(/\/+$/, '')}/avisar`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ casa: cfg.casaId, id, body: `${parts.icon} ${parts.text}` })
+        body: JSON.stringify({ casa: cfg.casaId, id, body: `${parts.icon} ${parts.text}`, url: targetUrl(notifTarget(notif)) })
       });
     } catch (e) {
       console.warn('No se pudo avisar a la familia', e);
@@ -1351,6 +1607,9 @@
     } else if (params.get('casa') || params.get('db')) {
       history.replaceState({}, '', location.pathname);
     }
+    // Abierta desde un aviso: ?dia=AAAA-MM-DD, ?receta=<id> o ?ir=inventario
+    startTarget = targetFromParams(params);
+    if (startTarget) history.replaceState({}, '', location.pathname);
     if (cfg.pendingInvite) {
       document.getElementById('welcomeSub').textContent = '🏠 Te han invitado a una casa. Entra con tu cuenta de Google para unirte.';
     }
@@ -1862,11 +2121,13 @@
         <span class="drag-handle" title="Mantén pulsado para mover" data-drag-date="${esc(dateKey)}" data-drag-slot="tareas" data-drag-id="${esc(id)}">⋮⋮</span>
         <input type="checkbox" class="check-box" ${item.done ? 'checked' : ''} />
         <div class="entry-main">
-          <div class="entry-title ${item.done ? 'done' : ''}">${esc(item.text)}</div>
-          <div class="entry-meta">${item.time ? '🕒 ' + esc(item.time) + ' · ' : ''}por ${esc(item.author || 'Casa')}</div>
+          <div class="entry-title entry-editable ${item.done ? 'done' : ''}">${esc(item.text)}</div>
+          <div class="entry-meta">${item.time ? '🕒 ' + esc(item.time) + ' · ' : ''}${item.serie ? '🔁 · ' : ''}por ${esc(item.author || 'Casa')}</div>
         </div>
-        <button class="btn btn-ghost btn-xs" title="Eliminar">✕</button>
+        ${compact ? '' : '<button class="btn btn-ghost btn-xs" title="Editar" aria-label="Editar">✏️</button>'}
+        <button class="btn btn-ghost btn-xs" title="Eliminar" aria-label="Eliminar">✕</button>
       `;
+      row.querySelector('.entry-title').onclick = () => openEditEntryModal(dateKey, slotKey, id);
       row.querySelector('input').onchange = (e) => {
         item.done = e.target.checked;
         saveLocal();
@@ -1879,35 +2140,307 @@
       row.innerHTML = `
         <span class="drag-handle" title="Mantén pulsado para mover" data-drag-date="${esc(dateKey)}" data-drag-slot="${esc(slotKey)}" data-drag-id="${esc(id)}">⋮⋮</span>
         <div class="entry-main">
-          <div class="entry-title ${hasRecipe ? 'entry-link' : ''}">${hasRecipe ? '📖 ' : ''}${esc(item.title)}</div>
+          <div class="entry-title ${hasRecipe ? 'entry-link' : 'entry-editable'}">${hasRecipe ? '📖 ' : ''}${esc(item.title)}</div>
           ${compact ? '' : `<div class="entry-meta">por ${esc(item.author || 'Casa')}</div>`}
         </div>
-        <button class="btn btn-ghost btn-xs" title="Eliminar">✕</button>
+        ${compact ? '' : '<button class="btn btn-ghost btn-xs" title="Editar" aria-label="Editar">✏️</button>'}
+        <button class="btn btn-ghost btn-xs" title="Eliminar" aria-label="Eliminar">✕</button>
       `;
-      if (hasRecipe) row.querySelector('.entry-title').onclick = () => openRecipeDetail(item.recipeId);
+      // Con receta: abre la receta. Sin receta: se edita.
+      row.querySelector('.entry-title').onclick = hasRecipe
+        ? () => openRecipeDetail(item.recipeId)
+        : () => openEditEntryModal(dateKey, slotKey, id);
     }
 
-    row.querySelector('button').onclick = () => {
-      const deletedSnapshot = { ...item };
-      delete data.calendar[dateKey][slotKey][id];
-      saveLocal();
-      cloudWrite(`calendar/${dateKey}/${slotKey}/${id}`, 'DELETE');
-      if (slotKey === 'tareas') removeTaskReminder(id, deletedSnapshot);
+    const editBtn = row.querySelector('button[title="Editar"]');
+    if (editBtn) editBtn.onclick = () => openEditEntryModal(dateKey, slotKey, id);
 
-      if (isOtherUsersEntry(deletedSnapshot)) {
-        emitNotification({
-          kind: slotKey === 'tareas' ? 'task_deleted' : 'meal_deleted',
-          title: slotKey === 'tareas' ? deletedSnapshot.text : deletedSnapshot.title,
-          date: dateKey,
-          slot: slotKey,
-          targetAuthor: deletedSnapshot.author || '',
-          targetClientId: deletedSnapshot.authorClientId || ''
-        });
-      }
-
-      renderCalendar();
+    row.querySelector('button[title="Eliminar"]').onclick = () => {
+      const later = slotKey === 'tareas' && item.serie ? findSerie(item.serie, dateKey) : [];
+      if (later.length > 1) openDeleteSerieModal(dateKey, id, later);
+      else deleteCalendarEntries([{ dateKey, slotKey, id }]);
     };
     return row;
+  }
+
+  // ---------------- TAREAS QUE SE REPITEN ----------------
+  // Cada repetición es una tarea normal con el mismo «serie», así se puede tachar o mover una sola.
+  const REPEAT_OPTIONS = { no: 'No se repite', dia: 'Cada día', semana: 'Cada semana', '2semanas': 'Cada 2 semanas', mes: 'Cada mes' };
+  const MAX_REPEATS = 100;
+
+  function addMonthsKey(dateKey, months) {
+    const d = parseDateKey(dateKey);
+    const day = d.getDate();
+    d.setDate(1);
+    d.setMonth(d.getMonth() + months);
+    d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+    return toDateKey(d);
+  }
+
+  function repeatDates(startKey, repeat, untilKey) {
+    const until = untilKey && untilKey >= startKey ? untilKey : addMonthsKey(startKey, 3);
+    const out = [];
+    const start = parseDateKey(startKey);
+    for (let i = 0; out.length < MAX_REPEATS; i++) {
+      let d;
+      if (repeat === 'mes') {
+        d = new Date(start.getFullYear(), start.getMonth() + i, start.getDate());
+        if (d.getDate() !== start.getDate()) { if (i > MAX_REPEATS * 2) break; continue; } // 31 en meses de 30: se salta
+      } else {
+        const step = repeat === 'dia' ? 1 : repeat === 'semana' ? 7 : 14;
+        d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i * step);
+      }
+      const key = toDateKey(d);
+      if (key > until) break;
+      out.push(key);
+    }
+    return out;
+  }
+
+  // Esta tarea y las siguientes de la misma serie (por fecha).
+  function findSerie(serie, fromKey) {
+    const out = [];
+    Object.keys(data.calendar).sort().forEach(day => {
+      if (day < fromKey) return;
+      Object.entries(data.calendar[day]?.tareas || {}).forEach(([id, item]) => {
+        if (item && item.serie === serie) out.push({ dateKey: day, slotKey: 'tareas', id, item });
+      });
+    });
+    return out;
+  }
+
+  // Para «Editar»: si se marca «aplicar también a las siguientes», todas; si no, solo esta.
+  function getSerieTargets(dateKey, id, item) {
+    const all = document.getElementById('editSerieAll');
+    if (item.serie && all && all.checked) return findSerie(item.serie, dateKey);
+    return [{ dateKey, id, item }];
+  }
+
+  function openDeleteSerieModal(dateKey, id, later, skipHistory = false) {
+    const item = later.find(t => t.id === id)?.item;
+    if (!item) return;
+    openModal(`
+      <div class="modal-head">
+        <h2>🔁 Borrar tarea que se repite</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <p style="margin-top:0;"><strong>${esc(item.text)}</strong> · ${esc(formatShortDateKey(dateKey))}</p>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <button type="button" class="btn btn-ghost btn-block" id="btnDelOne">Solo esta</button>
+        <button type="button" class="btn btn-danger btn-block" id="btnDelLater">Esta y las siguientes (${later.length})</button>
+      </div>
+    `, { skipHistory, onRestore: () => openDeleteSerieModal(dateKey, id, findSerie(item.serie, dateKey), true) });
+    document.getElementById('btnDelOne').onclick = () => { closeModal(); deleteCalendarEntries([{ dateKey, slotKey: 'tareas', id }]); };
+    document.getElementById('btnDelLater').onclick = () => { closeModal(); deleteCalendarEntries(later); };
+  }
+
+  // «Repetir semana»: copia las comidas (y si se quiere, las tareas) a la semana siguiente.
+  function openCopyWeekModal(skipHistory = false) {
+    const from = weekRange(state.weekOffset);
+    const to = weekRange(state.weekOffset + 1);
+    const fmt = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' });
+    const range = (days) => `${fmt.format(parseDateKey(days[0]))} – ${fmt.format(parseDateKey(days[6]))}`;
+    let meals = 0, tasks = 0, targetBusy = 0;
+    from.forEach(day => {
+      ['desayuno', 'comida', 'cena'].forEach(s => { meals += Object.keys(data.calendar[day]?.[s] || {}).length; });
+      tasks += Object.values(data.calendar[day]?.tareas || {}).filter(t => t && !t.serie).length;
+    });
+    to.forEach(day => SLOTS.forEach(s => { targetBusy += Object.keys(data.calendar[day]?.[s.key] || {}).length; }));
+
+    openModal(`
+      <div class="modal-head">
+        <h2>📋 Repetir semana</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <p style="margin-top:0;">Copiar <strong>${esc(range(from))}</strong> a la semana del <strong>${esc(range(to))}</strong>.</p>
+      ${meals || tasks ? `
+        <label class="switch-row" style="margin-top:0;">
+          <span style="font-size:0.9rem;">🍽️ Comidas (${meals})</span>
+          <input type="checkbox" id="cwMeals" ${meals ? 'checked' : 'disabled'} />
+        </label>
+        <label class="switch-row">
+          <span style="font-size:0.9rem;">⏰ Tareas (${tasks})</span>
+          <input type="checkbox" id="cwTasks" ${tasks ? '' : 'disabled'} />
+        </label>
+        ${targetBusy ? `<p class="settings-hint">La semana siguiente ya tiene ${targetBusy} ${targetBusy === 1 ? 'cosa' : 'cosas'}: no se borran, lo copiado se añade.</p>` : ''}
+        <p class="settings-hint">Las tareas que ya se repiten solas no se copian.</p>
+        <button type="button" class="btn btn-primary btn-block" id="btnCopyWeekGo" style="margin-top:12px;">Copiar a la semana siguiente</button>
+      ` : '<div class="empty-msg">Esta semana está vacía: no hay nada que copiar.</div>'}
+    `, { skipHistory, onRestore: () => openCopyWeekModal(true) });
+
+    const go = document.getElementById('btnCopyWeekGo');
+    if (!go) return;
+    go.onclick = () => {
+      const withMeals = document.getElementById('cwMeals').checked;
+      const withTasks = document.getElementById('cwTasks').checked;
+      const updates = {};
+      const newTasks = [];
+      from.forEach((day, i) => {
+        const target = to[i];
+        SLOTS.forEach(s => {
+          const isTask = s.key === 'tareas';
+          if ((isTask && !withTasks) || (!isTask && !withMeals)) return;
+          Object.values(data.calendar[day]?.[s.key] || {}).forEach(item => {
+            if (!item || (isTask && item.serie)) return;
+            const id = uid();
+            const copy = isTask
+              ? { text: item.text, time: item.time || '', avisar: item.avisar !== false, done: false, author: cfg.userName || 'Yo', authorClientId: MY_CLIENT_ID }
+              : { title: item.title, recipeId: item.recipeId || '', author: cfg.userName || 'Yo', authorClientId: MY_CLIENT_ID };
+            data.calendar[target] = data.calendar[target] || {};
+            data.calendar[target][s.key] = data.calendar[target][s.key] || {};
+            data.calendar[target][s.key][id] = copy;
+            updates[`calendar/${target}/${s.key}/${id}`] = copy;
+            if (isTask) newTasks.push([target, id, copy]);
+          });
+        });
+      });
+      const n = Object.keys(updates).length;
+      if (!n) { closeModal(); return; }
+      saveLocal();
+      cloudWrite('', 'PATCH', updates);
+      newTasks.forEach(([day, id, t]) => syncTaskReminder(day, id, t));
+      emitNotification({ kind: 'week_copied', title: range(to), date: to[0], slot: '', targetAuthor: '', targetClientId: '' });
+      closeModal();
+      shiftWeek(1);
+      toast(`📋 ${n} ${n === 1 ? 'cosa copiada' : 'cosas copiadas'} a la semana siguiente`, 3500);
+    };
+  }
+
+  // Borra comidas o tareas del calendario (con «Deshacer» y aviso a la familia si eran de otra persona).
+  function deleteCalendarEntries(list) {
+    const removed = [];
+    list.forEach(({ dateKey, slotKey, id }) => {
+      const item = data.calendar[dateKey]?.[slotKey]?.[id];
+      if (!item) return;
+      const snapshot = { ...item };
+      delete data.calendar[dateKey][slotKey][id];
+      cloudWrite(`calendar/${dateKey}/${slotKey}/${id}`, 'DELETE');
+      if (slotKey === 'tareas') removeTaskReminder(id, snapshot);
+      removed.push({ dateKey, slotKey, id, item: snapshot });
+    });
+    if (!removed.length) return;
+    saveLocal();
+
+    const first = removed[0];
+    if (isOtherUsersEntry(first.item)) {
+      emitNotification({
+        kind: first.slotKey === 'tareas' ? 'task_deleted' : 'meal_deleted',
+        title: first.slotKey === 'tareas' ? first.item.text : first.item.title,
+        date: first.dateKey,
+        slot: first.slotKey,
+        targetAuthor: first.item.author || '',
+        targetClientId: first.item.authorClientId || ''
+      });
+    }
+
+    renderCalendar();
+    const name = first.slotKey === 'tareas' ? first.item.text : first.item.title;
+    showUndoPopup(removed.length === 1 ? `🗑️ "${name}" borrado` : `🗑️ ${removed.length} borrados`, undoCalendarDelete(removed));
+  }
+
+  // Editar una comida o tarea ya puesta en el calendario.
+  function openEditEntryModal(dateKey, slotKey, id, skipHistory = false) {
+    const item = data.calendar[dateKey]?.[slotKey]?.[id];
+    if (!item) return;
+    const isTask = slotKey === 'tareas';
+    const slotInfo = SLOTS.find(s => s.key === slotKey);
+    let recipeId = item.recipeId && data.recipes[item.recipeId] ? item.recipeId : '';
+
+    openModal(`
+      <div class="modal-head">
+        <h2>✏️ Editar ${isTask ? 'tarea' : esc(slotInfo.label.toLowerCase())}</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <p class="settings-hint" style="margin-top:0;">${esc(formatShortDateKey(dateKey))} · ${slotInfo.icon} ${esc(slotInfo.label)}</p>
+      <form id="editEntryForm">
+        ${isTask ? `
+          <label>Tarea o recordatorio</label>
+          <input type="text" id="editText" value="${esc(item.text)}" maxlength="300" required />
+          <label>Hora (opcional)</label>
+          <input type="time" id="editTime" value="${esc(item.time || '')}" />
+          <label class="switch-row" id="editAvisarRow" style="margin-top:10px; ${item.time && isCloudEnabled() ? '' : 'display:none;'}">
+            <span style="font-size:0.85rem;">🔔 Avisar a la familia a esa hora</span>
+            <input type="checkbox" id="editAvisar" ${item.avisar === false ? '' : 'checked'} />
+          </label>
+          <div id="editSerieWrap"></div>
+        ` : `
+          <label>Plato</label>
+          <input type="text" id="editTitle" value="${esc(item.title)}" maxlength="200" required />
+          <div id="editLinkedWrap"></div>
+        `}
+        <div style="margin-top:16px;">
+          <button type="submit" class="btn btn-primary btn-block">Guardar cambios</button>
+        </div>
+      </form>
+    `, { skipHistory, onRestore: () => openEditEntryModal(dateKey, slotKey, id, true) });
+
+    if (isTask) {
+      const timeEl = document.getElementById('editTime');
+      const avisarRow = document.getElementById('editAvisarRow');
+      timeEl.oninput = () => { avisarRow.style.display = (timeEl.value && isCloudEnabled()) ? 'flex' : 'none'; };
+      const later = item.serie ? findSerie(item.serie, dateKey) : [];
+      if (later.length > 1) {
+        document.getElementById('editSerieWrap').innerHTML = `
+          <label class="switch-row" style="margin-top:10px;">
+            <span style="font-size:0.85rem;">🔁 Cambiar también las siguientes (${later.length - 1})</span>
+            <input type="checkbox" id="editSerieAll" checked />
+          </label>`;
+      }
+    } else {
+      const linkedWrap = document.getElementById('editLinkedWrap');
+      const renderLinked = () => {
+        if (!recipeId) { linkedWrap.innerHTML = ''; return; }
+        linkedWrap.innerHTML = `
+          <div class="row-gap" style="margin-top:8px; flex-wrap:wrap;">
+            <span class="cal-linked-pill">
+              <span>📖 Vinculada a: ${esc(data.recipes[recipeId].title)}</span>
+              <button type="button" id="btnEditUnlink" title="Desvincular receta" aria-label="Desvincular receta">✕</button>
+            </span>
+            <button type="button" class="btn btn-soft btn-xs" id="btnEditSeeRecipe">Ver receta</button>
+          </div>`;
+        document.getElementById('btnEditUnlink').onclick = () => { recipeId = ''; renderLinked(); };
+        document.getElementById('btnEditSeeRecipe').onclick = () => openRecipeDetail(recipeId);
+      };
+      renderLinked();
+    }
+
+    document.getElementById('editEntryForm').onsubmit = (e) => {
+      e.preventDefault();
+      let changes;
+      if (isTask) {
+        const text = document.getElementById('editText').value.trim();
+        if (!text) return;
+        changes = {
+          text,
+          time: document.getElementById('editTime').value,
+          avisar: document.getElementById('editAvisar').checked
+        };
+      } else {
+        const title = document.getElementById('editTitle').value.trim();
+        if (!title) return;
+        changes = { title, recipeId };
+      }
+      const targets = typeof getSerieTargets === 'function' && isTask ? getSerieTargets(dateKey, id, item) : [{ dateKey, id, item }];
+      targets.forEach(t => {
+        Object.assign(t.item, changes);
+        cloudWrite(`calendar/${t.dateKey}/${slotKey}/${t.id}`, 'PATCH', changes);
+        if (isTask) syncTaskReminder(t.dateKey, t.id, t.item);
+      });
+      saveLocal();
+      if (isOtherUsersEntry(item)) {
+        emitNotification({
+          kind: isTask ? 'task_edited' : 'meal_edited',
+          title: isTask ? changes.text : changes.title,
+          date: dateKey,
+          slot: slotKey,
+          targetAuthor: item.author || '',
+          targetClientId: item.authorClientId || ''
+        });
+      }
+      closeModal();
+      renderCalendar();
+      toast(targets.length > 1 ? `Cambios guardados en ${targets.length} tareas` : 'Cambios guardados');
+    };
   }
 
   function renderSlotDotsHtml(dateKey) {
@@ -2171,6 +2704,132 @@
     wg.scrollLeft = Math.min(max, Math.max(0, target));
   }
 
+  // ---------------- COMPRA DEL MENÚ DE LA SEMANA ----------------
+  // Junta los ingredientes de las recetas programadas en la semana, suma cantidades
+  // y deja sin marcar lo que ya está en la lista o en casa.
+  const BASIC_INGREDIENT_RE = /^(sal|agua|pimienta|aceite)\b/;
+
+  function weekRange(weekOffset) {
+    const mon = getMonday(new Date(), weekOffset);
+    const days = [];
+    for (let i = 0; i < 7; i++) { const d = new Date(mon); d.setDate(mon.getDate() + i); days.push(toDateKey(d)); }
+    return days;
+  }
+
+  function weekShoppingList(weekOffset) {
+    const groups = [];
+    const noRecipe = [];
+    weekRange(weekOffset).forEach(day => {
+      ['desayuno', 'comida', 'cena'].forEach(slot => {
+        Object.values(data.calendar[day]?.[slot] || {}).forEach(entry => {
+          const r = entry && entry.recipeId && data.recipes[entry.recipeId];
+          if (!r) { if (entry && entry.title) noRecipe.push(`${entry.title} (${formatShortDateKey(day)})`); return; }
+          (r.ingredients || []).forEach(ing => {
+            const o = normalizeIng(ing);
+            if (!o.name || BASIC_INGREDIENT_RE.test(norm(o.name))) return;
+            let g = groups.find(x => sameExactProduct(x.name, o.name));
+            if (!g) { g = { name: o.name, totals: {}, texts: [], dishes: new Set() }; groups.push(g); }
+            g.dishes.add(r.title);
+            let n = parseQty(o.qty), unit = o.unit || '';
+            if (unit === 'al gusto' || n === null) {
+              const t = getIngQtyText(o);
+              if (t && !g.texts.includes(t)) g.texts.push(t);
+              return;
+            }
+            if (unit === 'kg') { n *= 1000; unit = 'g'; }
+            if (unit === 'l') { n *= 1000; unit = 'ml'; }
+            g.totals[unit] = (g.totals[unit] || 0) + n;
+          });
+        });
+      });
+    });
+    groups.forEach(g => {
+      const parts = Object.entries(g.totals).map(([unit, n]) => {
+        if (unit === 'g' && n >= 1000) return `${formatQty(n / 1000)} kg`;
+        if (unit === 'ml' && n >= 1000) return `${formatQty(n / 1000)} l`;
+        return unit ? `${formatQty(n)} ${unit}` : formatQty(n);
+      });
+      g.qty = [...parts, ...g.texts].join(' + ').slice(0, 60);
+    });
+    groups.sort((a, b) => guessShopCat(a.name).localeCompare(guessShopCat(b.name)) || a.name.localeCompare(b.name));
+    return { groups, noRecipe };
+  }
+
+  function openWeekShoppingModal(weekOffset = state.weekOffset, skipHistory = false) {
+    const days = weekRange(weekOffset);
+    const fmt = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' });
+    const label = `${fmt.format(parseDateKey(days[0]))} – ${fmt.format(parseDateKey(days[6]))}`;
+    const { groups, noRecipe } = weekShoppingList(weekOffset);
+
+    const rows = groups.map((g, idx) => {
+      const inList = Boolean(findPendingShop(g.name));
+      const atHome = !inList && findPantryMatches(g.name).length > 0;
+      const note = inList ? '🛒 ya en la lista' : atHome ? '🥦 en casa' : '';
+      return `
+        <label class="ing-check-row" style="margin:0; font-weight:500; color:var(--text); cursor:pointer;">
+          <div class="row-gap" style="flex:1; align-items:flex-start;">
+            <input type="checkbox" class="check-box week-pick" data-idx="${idx}" ${note ? '' : 'checked'} />
+            <span>
+              <strong>${esc(g.name)}</strong>${g.qty ? ` <span style="color:var(--primary-dark);">(${esc(g.qty)})</span>` : ''}
+              ${note ? ` <span class="ing-note">${note}</span>` : ''}
+              <br><span class="ing-note">para ${esc([...g.dishes].join(', '))}</span>
+            </span>
+          </div>
+        </label>`;
+    }).join('');
+
+    openModal(`
+      <div class="modal-head">
+        <h2>🛒 Compra del menú</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <div class="week-bar" style="margin-bottom:8px;">
+        <button type="button" class="btn btn-ghost btn-sm" id="btnWSPrev" aria-label="Semana anterior">◀</button>
+        <div class="week-title">${esc(label)}</div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnWSNext" aria-label="Semana siguiente">▶</button>
+      </div>
+      ${groups.length ? `
+        <p class="settings-hint" style="margin-top:0;">Ingredientes de las recetas programadas esa semana. Lo que ya tenéis sale sin marcar.</p>
+        <div style="max-height:46vh; overflow-y:auto; margin-bottom:10px;">${rows}</div>
+        <button type="button" class="btn btn-primary btn-block" id="btnWSAdd">Añadir marcados a la compra</button>
+      ` : `<div class="empty-msg">No hay recetas con ingredientes programadas esa semana.<br>Pon comidas eligiendo una receta guardada para que salgan aquí.</div>`}
+      ${noRecipe.length ? `<div class="settings-hint">Sin receta (no cuentan): ${esc(noRecipe.slice(0, 6).join(', '))}${noRecipe.length > 6 ? '...' : ''}</div>` : ''}
+    `, { skipHistory, onRestore: () => openWeekShoppingModal(weekOffset, true) });
+
+    document.getElementById('btnWSPrev').onclick = () => openWeekShoppingModal(weekOffset - 1, true);
+    document.getElementById('btnWSNext').onclick = () => openWeekShoppingModal(weekOffset + 1, true);
+    const addBtn = document.getElementById('btnWSAdd');
+    if (addBtn) addBtn.onclick = () => {
+      let added = 0, already = 0;
+      sheet.querySelectorAll('.week-pick:checked').forEach(cb => {
+        const g = groups[Number(cb.dataset.idx)];
+        if (!g) return;
+        const res = addShoppingItem(g.name, g.qty);
+        if (res.status === 'added') added++; else already++;
+      });
+      saveLocal();
+      closeModal();
+      renderShopping();
+      toast(shopAddSummary(added, already), 3500);
+    };
+  }
+
+  if ('wakeLock' in navigator) {
+    const keepAwakeToggle = document.getElementById('keepAwakeToggle');
+    document.getElementById('keepAwakeRow').hidden = false;
+    keepAwakeToggle.checked = Boolean(cfg.keepAwake);
+    keepAwakeToggle.onchange = () => {
+      cfg.keepAwake = keepAwakeToggle.checked;
+      saveCfg();
+      updateWakeLock();
+      toast(cfg.keepAwake ? '💡 La pantalla no se apagará mientras estés en la compra' : 'La pantalla se apagará como siempre');
+    };
+  }
+
+  document.getElementById('btnWeekShop').onclick = () => openWeekShoppingModal(state.weekOffset);
+  document.getElementById('btnCopyWeek').onclick = () => openCopyWeekModal();
+  document.getElementById('btnShopFromMenu').onclick = () => openWeekShoppingModal(0);
+
   document.getElementById('btnShareWeek').onclick = async () => {
     const mon = getMonday(new Date(), state.weekOffset);
     const fmt = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'short' });
@@ -2210,7 +2869,8 @@
     document.getElementById('undoBar').classList.remove('show');
   }
 
-  function showUndoPopup(deletedEntries, label) {
+  // Muestra «Deshacer» unos segundos. restore() vuelve a poner lo borrado (datos, nube y pantalla).
+  function showUndoPopup(label, restore, seconds = 5) {
     if (undoState?.timer) clearTimeout(undoState.timer);
     const bar = document.getElementById('undoBar');
     const msgEl = document.getElementById('undoMsg');
@@ -2219,26 +2879,58 @@
     msgEl.textContent = label;
     prog.style.animation = 'none';
     void prog.offsetWidth;
-    prog.style.animation = 'undoShrink 4s linear forwards';
+    prog.style.animation = `undoShrink ${seconds}s linear forwards`;
 
     bar.classList.add('show');
     undoState = {
-      items: deletedEntries,
-      timer: setTimeout(hideUndoPopup, 4000)
+      restore,
+      timer: setTimeout(hideUndoPopup, seconds * 1000)
     };
   }
 
   document.getElementById('btnUndoDelete').onclick = () => {
-    if (!undoState || !undoState.items.length) return;
-    undoState.items.forEach(({ id, item }) => {
-      data.shopping[id] = item;
-      cloudWrite(`shopping/${id}`, 'PUT', item);
-    });
-    saveLocal();
+    if (!undoState || typeof undoState.restore !== 'function') return;
+    const restore = undoState.restore;
     hideUndoPopup();
-    renderShopping();
+    restore();
+    saveLocal();
     toast('↩️ Eliminación deshecha');
   };
+
+  // Deshacer el borrado de artículos de la compra.
+  function undoShoppingDelete(items) {
+    return () => {
+      items.forEach(({ id, item }) => {
+        data.shopping[id] = item;
+        cloudWrite(`shopping/${id}`, 'PUT', item);
+      });
+      renderShopping();
+    };
+  }
+
+  // Deshacer el borrado de algo del inventario (cooked | pantry | cookable).
+  function undoInventoryDelete(kind, id, item) {
+    return () => {
+      data.inventory[kind][id] = item;
+      cloudWrite(`inventory/${kind}/${id}`, 'PUT', item);
+      renderInventory();
+    };
+  }
+
+  // Deshacer el borrado de comidas o tareas del calendario: [{ dateKey, slotKey, id, item }].
+  function undoCalendarDelete(entries) {
+    return () => {
+      entries.forEach(({ dateKey, slotKey, id, item }) => {
+        data.calendar[dateKey] = data.calendar[dateKey] || {};
+        data.calendar[dateKey][slotKey] = data.calendar[dateKey][slotKey] || {};
+        if (slotKey === 'tareas') { item.recordatorio = null; item.recordatorioFecha = null; }
+        data.calendar[dateKey][slotKey][id] = item;
+        cloudWrite(`calendar/${dateKey}/${slotKey}/${id}`, 'PUT', item);
+        if (slotKey === 'tareas') syncTaskReminder(dateKey, id, item);
+      });
+      renderCalendar();
+    };
+  }
 
   // ---------------- RENDER LISTA DE LA COMPRA ----------------
   // Artículos que se acaban de marcar como comprados: se quedan un instante
@@ -2485,7 +3177,7 @@
           saveLocal();
           cloudWrite(`shopping/${id}`, 'DELETE');
           renderShopping();
-          showUndoPopup([{ id, item: snapshot }], `🗑️ "${snapshot.text}" eliminado`);
+          showUndoPopup(`🗑️ "${snapshot.text}" eliminado`, undoShoppingDelete([{ id, item: snapshot }]));
         }, 210);
       } else {
         row.style.transform = 'translateX(0)';
@@ -2500,7 +3192,57 @@
     row.addEventListener('pointerup', finishSwipe);
     row.addEventListener('pointercancel', finishSwipe);
 
+    // Pulsar el artículo (sin deslizar) abre la ventana para cambiar nombre, cantidad o sección.
+    wrap.querySelector('.entry-main').addEventListener('click', () => {
+      if (Math.abs(dx) > 6 || shopMarking.has(id)) return;
+      openEditShopItemModal(id);
+    });
+
     return wrap;
+  }
+
+  function openEditShopItemModal(id, skipHistory = false) {
+    const item = data.shopping[id];
+    if (!item) return;
+    const currentCat = item.cat || '📦 Otros';
+    openModal(`
+      <div class="modal-head">
+        <h2>✏️ Editar artículo</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <form id="editShopForm">
+        <label style="margin-top:0;">Artículo</label>
+        <input type="text" id="editShopText" value="${esc(item.text)}" maxlength="200" required />
+        <label>Cantidad</label>
+        <input type="text" id="editShopQty" value="${esc(item.qty || '')}" maxlength="60" placeholder="Opcional" />
+        <label>Sección del súper</label>
+        <select id="editShopCat">
+          ${SHOP_AISLES.map(a => `<option value="${esc(a.name)}" ${a.name === currentCat ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
+        </select>
+        <div class="settings-hint">Si cambias la sección, la app la recordará para la próxima vez.</div>
+        <div style="margin-top:16px;">
+          <button type="submit" class="btn btn-primary btn-block">Guardar</button>
+        </div>
+      </form>
+    `, { skipHistory, onRestore: () => openEditShopItemModal(id, true) });
+
+    document.getElementById('editShopForm').onsubmit = (e) => {
+      e.preventDefault();
+      const it = data.shopping[id];
+      if (!it) { closeModal(); return; }
+      const text = document.getElementById('editShopText').value.trim().slice(0, 200);
+      if (!text) return;
+      const qty = document.getElementById('editShopQty').value.trim().slice(0, 60);
+      const cat = document.getElementById('editShopCat').value;
+      const changes = { text, qty, cat };
+      Object.assign(it, changes);
+      cloudWrite(`shopping/${id}`, 'PATCH', changes);
+      if (cat !== currentCat) learnShopCat(text, cat);
+      saveLocal();
+      closeModal();
+      renderShopping();
+      toast('Artículo guardado');
+    };
   }
 
   const shopInputEl = document.getElementById('shopInput');
@@ -2512,8 +3254,22 @@
     autoCatBadgeEl.classList.remove('visible');
   });
 
+  const shopDupHintEl = document.getElementById('shopDupHint');
+  function updateShopDupHint() {
+    const val = shopInputEl.value.trim();
+    const dup = val ? findPendingShop(val) : null;
+    if (dup) {
+      const s = dup[1];
+      shopDupHintEl.textContent = `⚠️ «${s.text}» ya está en la lista${s.qty ? ` (${s.qty})` : ''}. Si pones cantidad, se sumará.`;
+      shopDupHintEl.hidden = false;
+    } else {
+      shopDupHintEl.hidden = true;
+    }
+  }
+
   shopInputEl.addEventListener('input', () => {
     const val = shopInputEl.value.trim();
+    updateShopDupHint();
     if (!val) {
       shopCatManualOverride = false;
       autoCatBadgeEl.classList.remove('visible');
@@ -2521,7 +3277,7 @@
     }
     if (shopCatManualOverride) return;
 
-    const detected = detectShopCat(val);
+    const detected = learnedShopCat(val) || detectShopCat(val);
     if (detected) {
       shopCatEl.value = detected;
       autoCatBadgeEl.classList.add('visible');
@@ -2537,22 +3293,19 @@
     if (!text) return;
 
     const finalCat = shopCatManualOverride ? shopCatEl.value : guessShopCat(text);
-    const id = uid();
-    const item = {
-      text,
-      qty: document.getElementById('shopQty').value.trim(),
-      cat: finalCat,
-      done: false,
-      author: cfg.userName || 'Yo'
-    };
-    data.shopping[id] = item;
+    const qty = document.getElementById('shopQty').value.trim();
+    const res = addShoppingItem(text, qty, finalCat);
+    // Si se eligió la sección a mano, se recuerda para la próxima vez.
+    if (shopCatManualOverride && res.status === 'added') learnShopCat(text, finalCat);
     saveLocal();
-    cloudWrite(`shopping/${id}`, 'PUT', item);
+    if (res.status === 'dup') toast(`«${res.item.text}» ya estaba en la lista`);
+    else if (res.status === 'updated') toast(`«${res.item.text}» ya estaba: ahora ${res.item.qty}`);
 
     shopInputEl.value = '';
     document.getElementById('shopQty').value = '';
     shopCatManualOverride = false;
     autoCatBadgeEl.classList.remove('visible');
+    updateShopDupHint();
     renderShopping();
   };
 
@@ -2568,7 +3321,7 @@
     if (!deletedBatch.length) return;
     saveLocal();
     renderShopping();
-    showUndoPopup(deletedBatch, `🗑️ ${deletedBatch.length} comprados eliminados`);
+    showUndoPopup(`🗑️ ${deletedBatch.length} comprados eliminados`, undoShoppingDelete(deletedBatch));
   };
 
   // ---------------- RENDER INVENTARIO ----------------
@@ -2577,6 +3330,44 @@
       navigateState({ invSubTab: btn.dataset.invTab });
     });
   });
+
+  // Días que lleva guardado un plato y si conviene comérselo ya.
+  const FRIDGE_WARN_DAYS = 3;   // en la nevera: 3-4 días como mucho
+  const FREEZER_WARN_DAYS = 90; // en el congelador: unos 3 meses
+
+  function daysSince(dateKey) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey || '')) return null;
+    const today = parseDateKey(toDateKey(new Date()));
+    return Math.round((today - parseDateKey(dateKey)) / 86400000);
+  }
+
+  function ageText(days) {
+    if (days === null) return '';
+    if (days <= 0) return 'hoy';
+    if (days === 1) return 'ayer';
+    if (days < 60) return `hace ${days} días`;
+    return `hace ${Math.round(days / 30)} meses`;
+  }
+
+  function cookedAgeLevel(c) {
+    const days = daysSince(c.date);
+    if (days === null) return '';
+    const limit = c.location === 'Congelador' ? FREEZER_WARN_DAYS : FRIDGE_WARN_DAYS;
+    if (days > limit) return 'old';
+    if (days === limit) return 'warn';
+    return '';
+  }
+
+  function cookedAgeHtml(c) {
+    const days = daysSince(c.date);
+    if (days === null) return '';
+    const level = cookedAgeLevel(c);
+    const tip = level === 'old'
+      ? (c.location === 'Congelador' ? ' · mejor gastarlo pronto' : ' · ¿sigue bien?')
+      : level === 'warn' ? (c.location === 'Congelador' ? '' : ' · cómelo hoy o congélalo') : '';
+    const cls = level === 'old' ? 'age-old' : level === 'warn' ? 'age-warn' : '';
+    return ` · <span class="cooked-age ${cls}" title="${esc(formatShortDateKey(c.date))}">${level ? '⚠️ ' : ''}${esc(ageText(days))}${tip}</span>`;
+  }
 
   function renderInventory() {
     document.querySelectorAll('[data-inv-tab]').forEach(b => {
@@ -2587,7 +3378,9 @@
     });
 
     const cookedEl = document.getElementById('cookedList');
-    const cookedEntries = Object.entries(data.inventory.cooked || {});
+    // Lo más antiguo primero: es lo que antes hay que comerse.
+    const cookedEntries = Object.entries(data.inventory.cooked || {})
+      .sort((a, b) => String(a[1].date || '').localeCompare(String(b[1].date || '')));
     document.getElementById('cntInvCooked').textContent = cookedEntries.length;
 
     cookedEl.innerHTML = '';
@@ -2605,7 +3398,7 @@
             <div class="entry-meta">
               <span class="inv-badge ${locClass}">${locIcon} ${esc(c.location || 'Nevera')}</span>
               · <strong>${Number(c.portions || 1)} rac.</strong>
-              ${c.date ? ' · ' + esc(c.date) : ''}
+              ${cookedAgeHtml(c)}
             </div>
           </div>
           <div class="row-gap" style="gap:4px;">
@@ -2616,14 +3409,17 @@
           </div>
         `;
         row.querySelector('[data-act="minus"]').onclick = () => {
+          const before = { ...c };
           c.portions = (Number(c.portions) || 1) - 1;
           if (c.portions <= 0) {
             delete data.inventory.cooked[id];
             cloudWrite(`inventory/cooked/${id}`, 'DELETE');
-            toast(`"${c.title}" terminado`);
-          } else {
-            cloudWrite(`inventory/cooked/${id}`, 'PATCH', { portions: c.portions });
+            saveLocal();
+            renderInventory();
+            showUndoPopup(`🍽️ "${c.title}" terminado`, undoInventoryDelete('cooked', id, before));
+            return;
           }
+          cloudWrite(`inventory/cooked/${id}`, 'PATCH', { portions: c.portions });
           saveLocal();
           renderInventory();
         };
@@ -2635,10 +3431,12 @@
         };
         row.querySelector('[data-act="sched"]').onclick = () => openQuickScheduleModal(c.title, c.recipeId || '');
         row.querySelector('[data-act="del"]').onclick = () => {
+          const snapshot = { ...c };
           delete data.inventory.cooked[id];
           saveLocal();
           cloudWrite(`inventory/cooked/${id}`, 'DELETE');
           renderInventory();
+          showUndoPopup(`🗑️ "${c.title}" borrado`, undoInventoryDelete('cooked', id, snapshot));
         };
         cookedEl.appendChild(row);
       });
@@ -2665,12 +3463,14 @@
     pantryEntries.forEach(([id, p]) => {
       const tag = document.createElement('span');
       tag.className = 'pantry-tag';
-      tag.innerHTML = `${esc(p.name)} <button type="button" title="Quitar">✕</button>`;
+      tag.innerHTML = `${esc(p.name)} <button type="button" title="Quitar" aria-label="Quitar ${esc(p.name)}">✕</button>`;
       tag.querySelector('button').onclick = () => {
+        const snapshot = { ...p };
         delete data.inventory.pantry[id];
         saveLocal();
         cloudWrite(`inventory/pantry/${id}`, 'DELETE');
         renderInventory();
+        showUndoPopup(`🥦 "${p.name}" quitado de En casa`, undoInventoryDelete('pantry', id, snapshot));
       };
       tagsEl.appendChild(tag);
     });
@@ -2725,17 +3525,16 @@
           row.querySelector('.entry-title').onclick = () => openRecipeDetail(item.id);
           const buyBtn = row.querySelector('[data-act="buy"]');
           if (buyBtn) buyBtn.onclick = () => {
+            let added = 0, already = 0;
             item.missing.forEach(ing => {
               const name = getIngName(ing) || formatIng(ing);
-              const qty = getIngQtyText(ing);
-              const sid = uid();
-              const sItem = { text: name, qty, cat: guessShopCat(name), done: false, author: cfg.userName || 'Yo' };
-              data.shopping[sid] = sItem;
-              cloudWrite(`shopping/${sid}`, 'PUT', sItem);
+              // Pulsar dos veces no repite: lo que ya está pendiente en la lista no se vuelve a añadir.
+              const res = addShoppingItem(name, findPendingShop(name) ? '' : getIngQtyText(ing));
+              if (res.status === 'added') added++; else already++;
             });
             saveLocal();
             renderShopping();
-            toast(`Añadidos ${item.missing.length} ingredientes a la compra`);
+            toast(shopAddSummary(added, already));
           };
           row.querySelector('[data-act="cooked"]').onclick = () => openAddCookedModal(item.r.title, item.id);
           autoEl.appendChild(row);
@@ -2763,17 +3562,22 @@
         </div>
       `;
       row.querySelector('[data-act="done"]').onclick = () => {
-        delete data.inventory.cookable[id];
-        cloudWrite(`inventory/cookable/${id}`, 'DELETE');
-        saveLocal();
-        openAddCookedModal(item.title, '');
+        // Solo se quita de la lista cuando se guarda el plato (si se cierra la ventana, se queda).
+        openAddCookedModal(item.title, '', false, () => {
+          if (!data.inventory.cookable[id]) return;
+          delete data.inventory.cookable[id];
+          cloudWrite(`inventory/cookable/${id}`, 'DELETE');
+          saveLocal();
+        });
       };
       row.querySelector('[data-act="sched"]').onclick = () => openQuickScheduleModal(item.title, '');
       row.querySelector('[data-act="del"]').onclick = () => {
+        const snapshot = { ...item };
         delete data.inventory.cookable[id];
         saveLocal();
         cloudWrite(`inventory/cookable/${id}`, 'DELETE');
         renderInventory();
+        showUndoPopup(`🗑️ "${item.title}" borrado`, undoInventoryDelete('cookable', id, snapshot));
       };
       cookEl.appendChild(row);
     });
@@ -2808,6 +3612,51 @@
 
   function findPantryMatches(name) {
     return Object.entries(data.inventory.pantry || {}).filter(([, p]) => p && sameProduct(p.name, name));
+  }
+
+  // ---------------- COMPRA SIN REPETIDOS ----------------
+  // Mismo producto exacto (mismas palabras, sin importar plurales): «Huevos» = «huevo»,
+  // pero «Leche» ≠ «Leche desnatada».
+  function sameExactProduct(a, b) {
+    const wa = new Set(productWords(a));
+    const wb = new Set(productWords(b));
+    if (!wa.size || wa.size !== wb.size) return norm(a) === norm(b) && Boolean(norm(a));
+    for (const w of wa) if (!wb.has(w)) return false;
+    return true;
+  }
+
+  function findPendingShop(name) {
+    return Object.entries(data.shopping || {}).find(([, s]) => s && !s.done && sameExactProduct(s.text, name)) || null;
+  }
+
+  // Añade a la compra sin repetir. Si ya está pendiente, solo suma la cantidad nueva (si la hay).
+  // Devuelve { status: 'added' | 'updated' | 'dup', id, item }. No llama a saveLocal ni pinta.
+  function addShoppingItem(text, qty = '', cat = '') {
+    const name = String(text || '').trim().slice(0, 200);
+    qty = String(qty || '').trim();
+    const dup = findPendingShop(name);
+    if (dup) {
+      const [sid, s] = dup;
+      if (qty && qty !== s.qty) {
+        s.qty = (s.qty ? `${s.qty} + ${qty}` : qty).slice(0, 60);
+        cloudWrite(`shopping/${sid}`, 'PATCH', { qty: s.qty });
+        return { status: 'updated', id: sid, item: s };
+      }
+      return { status: 'dup', id: sid, item: s };
+    }
+    const id = uid();
+    const item = { text: name, qty: qty.slice(0, 60), cat: cat || guessShopCat(name), done: false, author: cfg.userName || 'Yo' };
+    data.shopping[id] = item;
+    cloudWrite(`shopping/${id}`, 'PUT', item);
+    return { status: 'added', id, item };
+  }
+
+  function shopAddSummary(added, already) {
+    if (!added && !already) return 'No se seleccionó ninguno';
+    const parts = [];
+    if (added) parts.push(`🛒 ${added} añadido${added === 1 ? '' : 's'} a la compra`);
+    if (already) parts.push(`${already} ya estaba${already === 1 ? '' : 'n'} en la lista`);
+    return parts.join(' · ');
   }
 
   // Al marcar un artículo como comprado: entra en «En casa» (salvo Hogar y repetidos).
@@ -3087,9 +3936,21 @@
           <label>Hora aproximada (opcional)</label>
           <input type="time" id="calTaskTime" />
           <label class="switch-row" id="calTaskAvisarRow" style="display:none; margin-top:10px;">
-            <span style="font-size:0.85rem;">ðŸ” Avisar a la familia a esa hora</span>
+            <span style="font-size:0.85rem;">🔔 Avisar a la familia a esa hora</span>
             <input type="checkbox" id="calTaskAvisar" checked />
           </label>
+          <div class="row-gap" style="align-items:flex-end;">
+            <div style="flex:1;">
+              <label>🔁 Repetir</label>
+              <select id="calTaskRepeat">
+                ${Object.entries(REPEAT_OPTIONS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}
+              </select>
+            </div>
+            <div style="flex:1;" id="calTaskUntilWrap" hidden>
+              <label>Hasta el</label>
+              <input type="date" id="calTaskUntil" min="${esc(dateKey)}" value="${esc(addMonthsKey(dateKey, 3))}" />
+            </div>
+          </div>
           <div style="margin-top:16px;">
             <button type="submit" class="btn btn-primary btn-block">Guardar en el calendario</button>
           </div>
@@ -3102,30 +3963,43 @@
       const taskTimeEl = document.getElementById('calTaskTime');
       const avisarRow = document.getElementById('calTaskAvisarRow');
       taskTimeEl.oninput = () => { avisarRow.style.display = (taskTimeEl.value && isCloudEnabled()) ? 'flex' : 'none'; };
+      const repeatEl = document.getElementById('calTaskRepeat');
+      repeatEl.onchange = () => { document.getElementById('calTaskUntilWrap').hidden = repeatEl.value === 'no'; };
 
       document.getElementById('calAddForm').onsubmit = (e) => {
         e.preventDefault();
         const text = document.getElementById('calTaskText').value.trim();
         if (!text) return;
-        const id = uid();
-        data.calendar[dateKey] = data.calendar[dateKey] || {};
-        data.calendar[dateKey][slotKey] = data.calendar[dateKey][slotKey] || {};
-        const entry = {
-          text,
-          time: document.getElementById('calTaskTime').value,
-          avisar: document.getElementById('calTaskAvisar').checked,
-          done: false,
-          author: cfg.userName || 'Yo',
-          authorClientId: MY_CLIENT_ID
-        };
-        data.calendar[dateKey][slotKey][id] = entry;
+        const repeat = repeatEl.value;
+        const days = repeat === 'no' ? [dateKey] : repeatDates(dateKey, repeat, document.getElementById('calTaskUntil').value);
+        const serie = days.length > 1 ? uid() : '';
+        const updates = {};
+        const created = [];
+        days.forEach(day => {
+          const id = uid();
+          const entry = {
+            text,
+            time: document.getElementById('calTaskTime').value,
+            avisar: document.getElementById('calTaskAvisar').checked,
+            done: false,
+            author: cfg.userName || 'Yo',
+            authorClientId: MY_CLIENT_ID
+          };
+          if (serie) { entry.serie = serie; entry.repite = repeat; }
+          data.calendar[day] = data.calendar[day] || {};
+          data.calendar[day].tareas = data.calendar[day].tareas || {};
+          data.calendar[day].tareas[id] = entry;
+          updates[`calendar/${day}/tareas/${id}`] = entry;
+          created.push([day, id, entry]);
+        });
         saveLocal();
-        cloudWrite(`calendar/${dateKey}/${slotKey}/${id}`, 'PUT', entry);
-        syncTaskReminder(dateKey, id, entry);
+        if (created.length === 1) cloudWrite(`calendar/${dateKey}/tareas/${created[0][1]}`, 'PUT', created[0][2]);
+        else cloudWrite('', 'PATCH', updates);
+        created.forEach(([day, id, entry]) => syncTaskReminder(day, id, entry));
 
         emitNotification({
           kind: 'task_created',
-          title: text,
+          title: created.length > 1 ? `${text} (🔁 ${REPEAT_OPTIONS[repeat].toLowerCase()})` : text,
           date: dateKey,
           slot: 'tareas',
           targetAuthor: '',
@@ -3134,7 +4008,7 @@
 
         closeModal();
         renderCalendar();
-        toast('Añadido al calendario');
+        toast(created.length > 1 ? `🔁 Añadida ${created.length} veces, hasta el ${new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'long' }).format(parseDateKey(created[created.length - 1][0]))}` : 'Añadido al calendario');
       };
       return;
     }
@@ -3363,7 +4237,7 @@
     };
   }
 
-  function openAddCookedModal(defaultTitle = '', recipeId = '', skipHistory = false) {
+  function openAddCookedModal(defaultTitle = '', recipeId = '', skipHistory = false, onSaved = null) {
     const recipeOptions = Object.entries(data.recipes || {})
       .sort((a, b) => a[1].title.localeCompare(b[1].title))
       .map(([id, r]) => `<option value="${esc(id)}" ${id === recipeId ? 'selected' : ''}>${esc(r.title)}</option>`)
@@ -3404,7 +4278,7 @@
       </form>
     `, {
       skipHistory,
-      onRestore: () => openAddCookedModal(defaultTitle, recipeId, true)
+      onRestore: () => openAddCookedModal(defaultTitle, recipeId, true, onSaved)
     });
 
     const sel = document.getElementById('cookedRecPick');
@@ -3468,6 +4342,7 @@
           usedUp++;
         }
       });
+      if (typeof onSaved === 'function') onSaved(id, item);
       saveLocal();
       cloudWrite(`inventory/cooked/${id}`, 'PUT', item);
       emitNotification({ kind: 'cooked_added', title: item.title, portions: item.portions, location: item.location, targetAuthor: '', targetClientId: '' });
@@ -3477,11 +4352,37 @@
     };
   }
 
-  function openRecipeDetail(id, skipHistory = false) {
+  // ---- Raciones: recalcular cantidades ----
+  // «300» → 300, «1/2» → 0,5, «1,5» → 1,5, «1 1/2» → 1,5. Lo que no es un número devuelve null.
+  function parseQty(str) {
+    const s = String(str || '').trim().replace(',', '.');
+    let m = s.match(/^(\d+)\s+(\d+)\/(\d+)$/);
+    if (m) return Number(m[1]) + Number(m[2]) / Number(m[3]);
+    m = s.match(/^(\d+)\/(\d+)$/);
+    if (m) return Number(m[2]) ? Number(m[1]) / Number(m[2]) : null;
+    return /^\d+(\.\d+)?$/.test(s) ? Number(s) : null;
+  }
+  function formatQty(n) {
+    const r = Math.round(n * 100) / 100;
+    return String(r).replace('.', ',');
+  }
+  function scaleIng(ing, factor) {
+    const o = normalizeIng(ing);
+    if (!factor || factor === 1 || o.unit === 'al gusto') return o;
+    const n = parseQty(o.qty);
+    return n === null ? o : { ...o, qty: formatQty(n * factor) };
+  }
+
+  function openRecipeDetail(id, skipHistory = false, servings = null) {
     const r = data.recipes[id];
     if (!r) return;
     const rTags = getRecipeTags(r);
-    const ingList = (r.ingredients || []).map(i => `<li>${esc(formatIng(i))}</li>`).join('');
+    // Con raciones: «Para N personas». Sin raciones: multiplicar (×1, ×1,5, ×2...).
+    const base = Number(r.raciones) > 0 ? Number(r.raciones) : null;
+    let amount = servings || base || 1;
+    const factor = () => base ? amount / base : amount;
+    const ingListHtml = () => (r.ingredients || []).map(i => `<li>${esc(formatIng(scaleIng(i, factor())))}</li>`).join('');
+    const servingsLabel = () => base ? `👥 Para <strong>${amount}</strong> ${amount === 1 ? 'persona' : 'personas'}` : `✖️ Cantidades <strong>×${formatQty(amount)}</strong>`;
     openModal(`
       <div class="modal-head">
         <h2>📖 ${esc(r.title)}</h2>
@@ -3501,8 +4402,16 @@
         <button class="btn btn-primary btn-block" id="btnScheduleRec">📅 Programar en calendario</button>
         ${(r.ingredients && r.ingredients.length) ? `<button class="btn btn-soft btn-block" id="btnSendIngShop">🛒 Enviar ingredientes a la compra</button>` : ''}
       </div>
-      <strong>Ingredientes:</strong>
-      <ul style="margin:6px 0 14px; padding-left:20px; font-size:0.92rem;">${ingList || '<li>Sin ingredientes especificados</li>'}</ul>
+      <div class="row-gap" style="justify-content:space-between; flex-wrap:wrap;">
+        <strong>Ingredientes:</strong>
+        ${(r.ingredients && r.ingredients.length) ? `
+          <div class="servings-stepper">
+            <button type="button" class="btn btn-ghost btn-xs" id="btnServLess" aria-label="Menos">−</button>
+            <span id="servLabel">${servingsLabel()}</span>
+            <button type="button" class="btn btn-ghost btn-xs" id="btnServMore" aria-label="Más">+</button>
+          </div>` : ''}
+      </div>
+      <ul id="recIngList" style="margin:6px 0 14px; padding-left:20px; font-size:0.92rem;">${ingListHtml() || '<li>Sin ingredientes especificados</li>'}</ul>
       <strong>Preparación:</strong>
       <p style="white-space:pre-line; font-size:0.92rem; margin:6px 0 16px;">${esc(r.steps || 'Sin instrucciones.')}</p>
       <div class="row-gap">
@@ -3511,12 +4420,21 @@
       </div>
     `, {
       skipHistory,
-      onRestore: () => openRecipeDetail(id, true)
+      onRestore: () => openRecipeDetail(id, true, amount)
     });
+
+    const less = document.getElementById('btnServLess');
+    const more = document.getElementById('btnServMore');
+    const refreshServings = () => {
+      document.getElementById('servLabel').innerHTML = servingsLabel();
+      document.getElementById('recIngList').innerHTML = ingListHtml();
+    };
+    if (less) less.onclick = () => { amount = base ? Math.max(1, amount - 1) : Math.max(0.5, amount - 0.5); refreshServings(); };
+    if (more) more.onclick = () => { amount = base ? Math.min(40, amount + 1) : Math.min(10, amount + 0.5); refreshServings(); };
 
     document.getElementById('btnScheduleRec').onclick = () => openQuickScheduleModal(r.title, id);
     const btnSend = document.getElementById('btnSendIngShop');
-    if (btnSend) btnSend.onclick = () => openSendIngredientsModal(id);
+    if (btnSend) btnSend.onclick = () => openSendIngredientsModal(id, false, factor());
     document.getElementById('btnEditRec').onclick = () => openRecipeForm(id);
     document.getElementById('btnDelRec').onclick = () => {
       if (!confirm(`¿Eliminar "${r.title}"?`)) return;
@@ -3531,16 +4449,21 @@
     };
   }
 
-  function openSendIngredientsModal(recipeId, skipHistory = false) {
+  function openSendIngredientsModal(recipeId, skipHistory = false, factor = 1) {
     const r = data.recipes[recipeId];
     if (!r) return;
-    const rowsHtml = (r.ingredients || []).map((ing, idx) => {
+    const ingredients = (r.ingredients || []).map(i => scaleIng(i, factor));
+    const rowsHtml = ingredients.map((ing, idx) => {
       const name = getIngName(ing) || formatIng(ing);
+      // Lo que ya está en la lista o en casa sale sin marcar, para no repetirlo.
+      const inList = Boolean(findPendingShop(name));
+      const atHome = !inList && findPantryMatches(name).length > 0;
+      const note = inList ? '🛒 ya en la lista' : atHome ? '🥦 en casa' : '';
       return `
         <label class="ing-check-row" style="margin:0; font-weight:500; color:var(--text); cursor:pointer;">
           <div class="row-gap" style="flex:1;">
-            <input type="checkbox" class="check-box ing-pick" data-idx="${idx}" checked />
-            <span>${esc(formatIng(ing))}</span>
+            <input type="checkbox" class="check-box ing-pick" data-idx="${idx}" ${note ? '' : 'checked'} />
+            <span>${esc(formatIng(ing))}${note ? ` <span class="ing-note">${note}</span>` : ''}</span>
           </div>
           <span class="cat-tag">${esc(guessShopCat(name))}</span>
         </label>
@@ -3562,7 +4485,7 @@
       <button class="btn btn-primary btn-block" id="btnConfirmSendIng">Añadir seleccionados a la cesta</button>
     `, {
       skipHistory,
-      onRestore: () => openSendIngredientsModal(recipeId, true)
+      onRestore: () => openSendIngredientsModal(recipeId, true, factor)
     });
 
     let allChecked = true;
@@ -3573,22 +4496,18 @@
     };
 
     document.getElementById('btnConfirmSendIng').onclick = () => {
-      let count = 0;
+      let added = 0, already = 0;
       sheet.querySelectorAll('.ing-pick:checked').forEach(cb => {
-        const ing = r.ingredients[Number(cb.dataset.idx)];
+        const ing = ingredients[Number(cb.dataset.idx)];
         if (!ing) return;
         const name = getIngName(ing) || formatIng(ing);
-        const qty = getIngQtyText(ing);
-        const sid = uid();
-        const item = { text: name, qty, cat: guessShopCat(name), done: false, author: cfg.userName || 'Yo' };
-        data.shopping[sid] = item;
-        cloudWrite(`shopping/${sid}`, 'PUT', item);
-        count++;
+        const res = addShoppingItem(name, getIngQtyText(ing));
+        if (res.status === 'added') added++; else already++;
       });
       saveLocal();
       closeModal();
       renderShopping();
-      toast(count > 0 ? `🛒 ${count} ingredientes añadidos` : 'No se seleccionó ninguno');
+      toast(shopAddSummary(added, already));
     };
   }
 
@@ -3712,11 +4631,19 @@
         <label>Nombre del plato</label>
         <input type="text" id="recTitle" value="${esc(r.title)}" required placeholder="Ej. Paella mixta" />
 
-        <label>Tiempo estimado (opcional)</label>
-        <input type="text" id="recTime" value="${esc(r.time || '')}" placeholder="Ej. 30 min" />
+        <div class="row-gap" style="align-items:flex-end;">
+          <div style="flex:1;">
+            <label>Tiempo estimado (opcional)</label>
+            <input type="text" id="recTime" value="${esc(r.time || '')}" placeholder="Ej. 30 min" />
+          </div>
+          <div style="width:120px;">
+            <label>Raciones</label>
+            <input type="number" id="recServings" value="${Number(r.raciones) > 0 ? Number(r.raciones) : ''}" min="1" max="40" inputmode="numeric" placeholder="Ej. 4" />
+          </div>
+        </div>
 
         <label id="recTagsCountLabel">Tags (selecciona todos los que apliquen)</label>
-        <div id="recTagsContainer" style="border:1px solid var(--border); border-radius:12px; padding:10px; background:#fff;"></div>
+        <div id="recTagsContainer" style="border:1px solid var(--border); border-radius:12px; padding:10px; background:var(--card);"></div>
         <div class="row-gap" style="margin-top:8px;">
           <input type="text" id="customTagInput" placeholder="Añadir tag personalizado (ej. Sin gluten)" />
           <button type="button" class="btn btn-soft btn-sm" id="btnAddCustomTag" style="white-space:nowrap;">+ Tag</button>
@@ -3902,6 +4829,7 @@
         title: document.getElementById('recTitle').value.trim(),
         tags: [...new Set(selectedTags)],
         time: document.getElementById('recTime').value.trim(),
+        raciones: Math.min(40, Math.max(0, Math.round(Number(document.getElementById('recServings').value) || 0))) || null,
         image: imgInput.value.trim(),
         ingredients: cleanIngredients,
         steps: document.getElementById('recSteps').value.trim(),
@@ -3910,7 +4838,7 @@
       data.recipes[id] = rec;
       saveLocal();
       cloudWrite(`recipes/${id}`, 'PUT', rec);
-      if (!editId) emitNotification({ kind: 'recipe_added', title: rec.title, targetAuthor: '', targetClientId: '' });
+      if (!editId) emitNotification({ kind: 'recipe_added', title: rec.title, recipeId: id, targetAuthor: '', targetClientId: '' });
       closeModal();
       renderRecipes();
       renderInventory();
@@ -4008,12 +4936,81 @@
           <button type="button" class="btn btn-soft btn-block" id="btnCfgNotif">🔔 Activar notificaciones del navegador</button>
         </div>
       ` : ''}
+
+      <div class="settings-section">
+        <h3>💾 Copia de seguridad</h3>
+        <div class="settings-hint" style="margin-top:0;">Guarda en un archivo todo lo de ${inHouse ? 'la casa' : 'este móvil'} (calendario, compra, recetas con fotos e inventario) y recupéralo si algo sale mal.</div>
+        <div class="row-gap" style="margin-top:10px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-soft btn-sm" id="btnBackupExport">⬇️ Descargar copia</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnBackupImport">⬆️ Recuperar copia</button>
+          <input type="file" id="backupFile" accept="application/json,.json" hidden />
+        </div>
+        <div class="settings-hint">${cfg.lastBackup ? `Última copia desde este móvil: ${esc(ageText(daysSince(toDateKey(new Date(cfg.lastBackup)))))}.` : 'Aún no has descargado ninguna copia desde este móvil.'}</div>
+      </div>
+
+      <div class="settings-section" id="cfgDisplaySection">
+        <h3>👓 Pantalla</h3>
+        <label style="margin-top:0;">Tamaño de letra</label>
+        <select id="cfgTextSize">
+          <option value="normal" ${(cfg.textSize || 'normal') === 'normal' ? 'selected' : ''}>Normal</option>
+          <option value="grande" ${cfg.textSize === 'grande' ? 'selected' : ''}>Grande</option>
+          <option value="muy-grande" ${cfg.textSize === 'muy-grande' ? 'selected' : ''}>Muy grande</option>
+        </select>
+        <div class="settings-hint">También puedes ampliar con dos dedos.</div>
+        <label>Aspecto</label>
+        <select id="cfgTheme">
+          <option value="auto" ${(cfg.theme || 'auto') === 'auto' ? 'selected' : ''}>Automático (como el móvil)</option>
+          <option value="light" ${cfg.theme === 'light' ? 'selected' : ''}>Claro</option>
+          <option value="dark" ${cfg.theme === 'dark' ? 'selected' : ''}>Oscuro</option>
+        </select>
+      </div>
+
+      ${currentUser ? `
+        <div class="settings-section">
+          <h3>🗑️ Borrar cuenta</h3>
+          <div class="settings-hint" style="margin-top:0;">Borra tu cuenta de Nuestra Cocina y tus datos. En las casas compartidas se borra tu ficha; las casas en las que eres la última persona se borran enteras.</div>
+          <button type="button" class="btn btn-danger btn-sm" id="btnDeleteAccount" style="margin-top:10px;">Borrar mi cuenta y mis datos</button>
+        </div>
+      ` : ''}
+
+      <div class="settings-links">
+        <a href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a> ·
+        <a href="borrar-cuenta.html" target="_blank" rel="noopener">Cómo borrar tu cuenta</a>
+      </div>
     `, {
       skipHistory,
       onRestore: () => openSettingsModal(true)
     });
 
     bindAccountBox();
+
+    document.getElementById('cfgTextSize').onchange = (e) => {
+      cfg.textSize = e.target.value;
+      saveCfg();
+      applyDisplayPrefs();
+    };
+    document.getElementById('cfgTheme').onchange = (e) => {
+      cfg.theme = e.target.value;
+      saveCfg();
+      applyDisplayPrefs();
+    };
+
+    const delAccBtn = document.getElementById('btnDeleteAccount');
+    if (delAccBtn) delAccBtn.onclick = () => openDeleteAccountModal();
+
+    document.getElementById('btnBackupExport').onclick = exportBackup;
+    const backupFile = document.getElementById('backupFile');
+    document.getElementById('btnBackupImport').onclick = () => backupFile.click();
+    backupFile.onchange = async () => {
+      const file = backupFile.files[0];
+      backupFile.value = '';
+      if (!file) return;
+      let payload;
+      try { payload = JSON.parse(await file.text()); } catch (e) { payload = null; }
+      const datos = payload && payload.app === 'nuestra-cocina' && payload.datos && typeof payload.datos === 'object' ? sanitizeBackup(payload.datos) : null;
+      if (!datos) { toast('⚠️ Ese archivo no es una copia de Nuestra Cocina'); return; }
+      openImportBackupModal(payload, datos);
+    };
 
     const btnCfgNotif = document.getElementById('btnCfgNotif');
     if (btnCfgNotif && typeof Notification !== 'undefined') {
@@ -4047,11 +5044,7 @@
 
     if (!inHouse) return;
 
-    document.getElementById('btnLeaveHouse').onclick = async () => {
-      if (!confirm(`¿Salir de "${cfg.casaNombre}"? Dejarás de ver sus datos en este móvil. Para volver necesitarás una invitación nueva.`)) return;
-      closeModal();
-      await leaveHouse();
-    };
+    document.getElementById('btnLeaveHouse').onclick = () => confirmAndLeaveHouse();
 
     document.getElementById('btnInvite').onclick = async (e) => {
       const btn = e.currentTarget;
@@ -4103,8 +5096,18 @@
           ${avatarHtml(m.nombre, m.foto)}
           <span class="member-name">${esc(m.nombre)}${mUid === currentUser.uid ? ' <span class="member-tag">(tú)</span>' : ''}</span>
           ${m.rol === 'admin' ? '<span class="member-tag">Admin</span>' : ''}
+          ${amAdmin && mUid !== currentUser.uid && m.rol !== 'admin' ? `<button type="button" class="btn btn-ghost btn-xs" data-make-admin="${esc(mUid)}" data-name="${esc(m.nombre)}">Hacer admin</button>` : ''}
           ${amAdmin && mUid !== currentUser.uid ? `<button type="button" class="btn btn-ghost btn-xs" data-expel="${esc(mUid)}" data-name="${esc(m.nombre)}">Quitar</button>` : ''}
         </div>`).join('');
+
+    membersEl.querySelectorAll('[data-make-admin]').forEach(btn => {
+      btn.onclick = async () => {
+        if (!confirm(`¿Hacer admin a ${btn.dataset.name}? Podrá cambiar el nombre de la casa y quitar miembros.`)) return;
+        try { await houseRef(casaId, `miembros/${btn.dataset.makeAdmin}/rol`).set('admin'); toast(`${btn.dataset.name} ya es admin`); }
+        catch (e) { toast('⚠️ No se pudo. ¿Están puestas las reglas nuevas de Firebase?', 4000); }
+        loadHouseDetails();
+      };
+    });
 
     membersEl.querySelectorAll('[data-expel]').forEach(btn => {
       btn.onclick = async () => {
@@ -4166,12 +5169,237 @@
     renderNotificationsBadge();
   }
 
+  // ---------------- BORRAR CUENTA Y DATOS ----------------
+  // Obligatorio para Google Play: la persona puede borrar su cuenta y sus datos desde la app.
+  function openDeleteAccountModal(skipHistory = false) {
+    if (!currentUser) return;
+    openModal(`
+      <div class="modal-head">
+        <h2>🗑️ Borrar mi cuenta</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <p style="margin-top:0;">Se borrará <strong>para siempre</strong>:</p>
+      <ul style="margin:0 0 10px; padding-left:20px; font-size:0.9rem;">
+        <li>Tu cuenta de Nuestra Cocina (${esc(currentUser.email || '')}).</li>
+        <li>Tu ficha en cada casa: dejarás de estar en ellas.</li>
+        <li>Las casas en las que eres la última persona, con todos sus datos.</li>
+        <li>Los móviles con avisos activados y lo guardado en este móvil.</li>
+      </ul>
+      <p class="settings-hint">Lo que añadiste en casas compartidas (recetas, comidas...) se queda para el resto de la familia. Si quieres conservar algo, descarga antes una copia de seguridad.</p>
+      <label>Para confirmar, escribe <strong>BORRAR</strong></label>
+      <input type="text" id="delAccConfirm" autocomplete="off" autocapitalize="characters" />
+      <button type="button" class="btn btn-danger btn-block" id="btnDelAccGo" style="margin-top:12px;" disabled>Borrar mi cuenta para siempre</button>
+      <div class="settings-hint">Google te pedirá que elijas tu cuenta otra vez para comprobar que eres tú.</div>
+    `, { skipHistory, onRestore: () => openDeleteAccountModal(true) });
+
+    const inp = document.getElementById('delAccConfirm');
+    const go = document.getElementById('btnDelAccGo');
+    inp.oninput = () => { go.disabled = inp.value.trim().toUpperCase() !== 'BORRAR'; };
+    go.onclick = async () => {
+      go.disabled = true;
+      go.textContent = 'Borrando...';
+      const ok = await deleteMyAccount();
+      if (!ok) { go.disabled = false; go.textContent = 'Borrar mi cuenta para siempre'; }
+    };
+  }
+
+  async function deleteMyAccount() {
+    const user = currentUser;
+    if (!user || !fb) return false;
+    // 1) Google pide haber entrado hace poco para borrar una cuenta: se vuelve a comprobar.
+    try {
+      const provider = new firebase.auth.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      await user.reauthenticateWithPopup(provider);
+    } catch (err) {
+      if (err && err.code === 'auth/user-mismatch') toast('⚠️ Elige la misma cuenta de Google con la que entraste.', 4500);
+      else if (err && err.code === 'auth/popup-blocked') toast('⚠️ El móvil bloqueó la ventana de Google. Permite las ventanas emergentes e inténtalo otra vez.', 5000);
+      else if (!(err && (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request'))) toast('⚠️ No se pudo comprobar tu cuenta. ¿Hay internet?', 4000);
+      return false;
+    }
+    try {
+      stopCloud();
+      // 2) Salir de cada casa (y borrar las que se quedan vacías).
+      const houses = await loadMyHouses();
+      for (const casaId of Object.keys(houses)) {
+        try { await leaveHouseCloud(casaId, await getLeavePlan(casaId)); }
+        catch (e) { console.warn('No se pudo salir de', casaId, e); }
+      }
+      // 3) Avisos y datos personales.
+      if (messaging) await messaging.deleteToken().catch(() => {});
+      await fb.db.ref(`usuarios/${user.uid}`).remove();
+      // 4) La cuenta.
+      await user.delete();
+    } catch (err) {
+      console.warn('No se pudo borrar la cuenta', err);
+      toast('⚠️ No se pudo terminar de borrar la cuenta. Inténtalo de nuevo.', 4500);
+      if (cfg.casaId) connectCloud(false);
+      return false;
+    }
+    // 5) Lo guardado en este móvil.
+    [LOCAL_KEY, CFG_KEY, NOTIF_META_KEY, PENDING_KEY].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+    closeModal();
+    alert('Tu cuenta y tus datos se han borrado. ¡Gracias por usar Nuestra Cocina!');
+    location.replace(location.pathname);
+    return true;
+  }
+
+  // ---------------- COPIA DE SEGURIDAD ----------------
+  const BACKUP_KEYS = ['calendar', 'shopping', 'recipes', 'inventory', 'categorias'];
+
+  function exportBackup() {
+    const datos = {};
+    BACKUP_KEYS.forEach(k => { datos[k] = data[k] || {}; });
+    const payload = {
+      app: 'nuestra-cocina',
+      version: 1,
+      exportadoEn: new Date().toISOString(),
+      casa: cfg.casaNombre || '',
+      datos
+    };
+    const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `nuestra-cocina-copia-${toDateKey(new Date())}.json`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    cfg.lastBackup = Date.now();
+    saveCfg();
+    toast('💾 Copia descargada. Guárdala en Drive o mándatela por correo.', 4500);
+  }
+
+  // Deja solo lo que la app entiende (por si el archivo trae cosas raras).
+  function sanitizeBackup(src) {
+    const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+    const out = { calendar: {}, shopping: {}, recipes: {}, inventory: { cooked: {}, pantry: {}, cookable: {} }, categorias: {} };
+    if (isObj(src.calendar)) {
+      Object.entries(src.calendar).forEach(([day, slots]) => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !isObj(slots)) return;
+        SLOTS.forEach(s => {
+          if (isObj(slots[s.key])) {
+            out.calendar[day] = out.calendar[day] || {};
+            out.calendar[day][s.key] = slots[s.key];
+          }
+        });
+      });
+    }
+    ['shopping', 'recipes', 'categorias'].forEach(k => { if (isObj(src[k])) out[k] = src[k]; });
+    if (isObj(src.inventory)) {
+      ['cooked', 'pantry', 'cookable'].forEach(k => { if (isObj(src.inventory[k])) out.inventory[k] = src.inventory[k]; });
+    }
+    return out;
+  }
+
+  function countBackup(d) {
+    let meals = 0, tasks = 0;
+    Object.values(d.calendar).forEach(slots => {
+      Object.entries(slots).forEach(([k, v]) => { const n = Object.keys(v || {}).length; if (k === 'tareas') tasks += n; else meals += n; });
+    });
+    return {
+      recetas: Object.keys(d.recipes).length,
+      comidas: meals,
+      tareas: tasks,
+      compra: Object.keys(d.shopping).length,
+      inventario: ['cooked', 'pantry', 'cookable'].reduce((n, k) => n + Object.keys(d.inventory[k]).length, 0)
+    };
+  }
+
+  function openImportBackupModal(payload, datos, skipHistory = false) {
+    const c = countBackup(datos);
+    const when = payload.exportadoEn ? new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(payload.exportadoEn)) : '';
+    openModal(`
+      <div class="modal-head">
+        <h2>⬆️ Recuperar copia</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <p style="margin-top:0;">Copia${payload.casa ? ` de <strong>${esc(payload.casa)}</strong>` : ''}${when ? ` del ${esc(when)}` : ''}:</p>
+      <ul style="margin:0 0 12px; padding-left:20px; font-size:0.9rem;">
+        <li>${c.recetas} recetas</li>
+        <li>${c.comidas} comidas y ${c.tareas} tareas en el calendario</li>
+        <li>${c.compra} artículos de la compra</li>
+        <li>${c.inventario} cosas del inventario</li>
+      </ul>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <button type="button" class="btn btn-primary btn-block" id="btnImportMerge">➕ Añadir a lo que ya hay</button>
+        <div class="settings-hint" style="margin-top:0;">Recupera lo que falte sin tocar lo que hay ahora.</div>
+        <button type="button" class="btn btn-danger btn-block" id="btnImportReplace">♻️ Sustituir todo por la copia</button>
+        <div class="settings-hint" style="margin-top:0;">Borra lo que hay ahora${cfg.casaId ? ' en la casa (para toda la familia)' : ''} y deja solo lo de la copia.</div>
+      </div>
+    `, { skipHistory, onRestore: () => openImportBackupModal(payload, datos, true) });
+
+    document.getElementById('btnImportMerge').onclick = () => { closeModal(); importBackup(datos, false); };
+    document.getElementById('btnImportReplace').onclick = () => {
+      if (!confirm('¿Seguro? Se borrará lo que hay ahora y se pondrá lo de la copia.')) return;
+      closeModal();
+      importBackup(datos, true);
+    };
+  }
+
+  function importBackup(datos, replace) {
+    const tasks = []; // tareas con hora: hay que volver a programar sus avisos
+    if (replace) {
+      const notifications = data.notifications || {};
+      data = { ...datos, notifications };
+      ensureStructure();
+      BACKUP_KEYS.forEach(k => cloudWrite(k, 'PUT', datos[k] && Object.keys(datos[k]).length ? datos[k] : null));
+    } else {
+      const updates = {};
+      const addIfMissing = (target, src, prefix) => {
+        Object.entries(src || {}).forEach(([id, v]) => {
+          if (target[id] === undefined) { target[id] = v; updates[`${prefix}/${id}`] = v; }
+        });
+      };
+      Object.entries(datos.calendar).forEach(([day, slots]) => {
+        Object.entries(slots).forEach(([slot, entries]) => {
+          data.calendar[day] = data.calendar[day] || {};
+          data.calendar[day][slot] = data.calendar[day][slot] || {};
+          addIfMissing(data.calendar[day][slot], entries, `calendar/${day}/${slot}`);
+        });
+      });
+      addIfMissing(data.shopping, datos.shopping, 'shopping');
+      addIfMissing(data.recipes, datos.recipes, 'recipes');
+      addIfMissing(data.categorias, datos.categorias, 'categorias');
+      ['cooked', 'pantry', 'cookable'].forEach(k => addIfMissing(data.inventory[k], datos.inventory[k], `inventory/${k}`));
+      if (Object.keys(updates).length) cloudWrite('', 'PATCH', updates);
+    }
+    // Avisos de las tareas que aún no han pasado
+    const today = toDateKey(new Date());
+    Object.entries(data.calendar).forEach(([day, slots]) => {
+      if (day < today) return;
+      Object.entries(slots.tareas || {}).forEach(([id, t]) => {
+        if (t && t.time) { t.recordatorio = null; t.recordatorioFecha = null; tasks.push([day, id, t]); }
+      });
+    });
+    tasks.forEach(([day, id, t]) => syncTaskReminder(day, id, t));
+    saveLocal();
+    renderAll();
+    toast(replace ? '♻️ Copia recuperada' : '➕ Copia añadida a lo que había', 3500);
+  }
+
+  // Preferencias de pantalla de este móvil (tamaño de letra y aspecto).
+  function applyDisplayPrefs() {
+    const root = document.documentElement;
+    const keepAwakeToggle = document.getElementById('keepAwakeToggle');
+    if (keepAwakeToggle) keepAwakeToggle.checked = Boolean(cfg.keepAwake);
+    if (cfg.textSize && cfg.textSize !== 'normal') root.dataset.text = cfg.textSize;
+    else delete root.dataset.text;
+    if (cfg.theme === 'dark' || cfg.theme === 'light') root.dataset.theme = cfg.theme;
+    else delete root.dataset.theme;
+    // Color de la barra del sistema a juego con el aspecto.
+    const dark = cfg.theme === 'dark' || (cfg.theme !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', dark ? '#9a3412' : '#ea580c');
+  }
+
   // ---------------- INICIO ----------------
   registerServiceWorker();
   setupAppLogo();
   initData();
+  applyDisplayPrefs();
   initAppHistory();
   setupCalendarSwipe();
   renderAll();
   setupAuth();
+  if (startTarget) goToTarget(startTarget);
 })();

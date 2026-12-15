@@ -1,0 +1,21 @@
+/* Aspecto de las páginas de privacidad y de borrar cuenta (sencillas, sin la app). */
+:root { color-scheme: light dark; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.55;
+  background: #f8fafc;
+  color: #1e293b;
+}
+main { max-width: 720px; margin: 0 auto; padding: 20px 18px 48px; }
+h1 { color: #c2410c; font-size: 1.6rem; margin: 8px 0 4px; }
+h2 { font-size: 1.1rem; margin: 26px 0 6px; }
+a { color: #c2410c; }
+li { margin-bottom: 6px; }
+.fecha { color: #64748b; margin-top: 0; font-size: 0.9rem; }
+.volver { margin: 0; font-size: 0.95rem; }
+@media (prefers-color-scheme: dark) {
+  body { background: #0f172a; color: #e2e8f0; }
+  h1, a { color: #fb923c; }
+  .fecha { color: #94a3b8; }
+}

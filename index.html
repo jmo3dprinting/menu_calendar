@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#ea580c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Nuestra Cocina" />
@@ -95,10 +95,12 @@
         </div>
       </div>
       <div class="cal-swipe-content">
-        <div class="row-gap" style="justify-content:space-between; margin-bottom:10px;">
-          <span style="font-size:0.73rem; color:var(--muted);">Tira desde Lunes ◀ o Domingo ▶ para cambiar semana</span>
-          <button class="btn btn-soft btn-sm" id="btnShareWeek" style="white-space:nowrap;">📲 Copiar menú</button>
+        <div class="week-actions">
+          <button class="btn btn-soft btn-sm" id="btnShareWeek">📲 Copiar menú</button>
+          <button class="btn btn-soft btn-sm" id="btnWeekShop">🛒 Compra del menú</button>
+          <button class="btn btn-soft btn-sm" id="btnCopyWeek">📋 Repetir semana</button>
         </div>
+        <div style="font-size:0.73rem; color:var(--muted); margin-bottom:10px;">Tira desde Lunes ◀ o Domingo ▶ para cambiar semana</div>
         <div class="week-grid" id="weekGrid"></div>
       </div>
     </div>
@@ -161,7 +163,13 @@
           </div>
           <button type="submit" class="btn btn-primary" style="white-space:nowrap;">+ Añadir</button>
         </div>
+        <div class="shop-dup-hint" id="shopDupHint" role="status" hidden></div>
       </form>
+      <button type="button" class="btn btn-ghost btn-sm btn-block" id="btnShopFromMenu" style="margin-top:10px;">📅 Añadir lo que falta para el menú de la semana</button>
+      <label class="switch-row" id="keepAwakeRow" style="margin-top:10px;" hidden>
+        <span style="font-size:0.85rem;">💡 No apagar la pantalla mientras compro</span>
+        <input type="checkbox" id="keepAwakeToggle" />
+      </label>
     </div>
 
     <div class="swipe-hint">← Desliza izq. para borrar · dcha. para marcar →</div>
@@ -294,6 +302,7 @@
     <div class="welcome-error" id="welcomeError" hidden></div>
     <button type="button" class="welcome-skip" id="btnUseLocal">Usar sin cuenta (solo en este móvil)</button>
     <p class="welcome-note">Sin cuenta, los datos se quedan en este móvil: no se comparten con la familia ni llegan avisos.</p>
+    <p class="welcome-note"><a href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a></p>
   </div>
 </div>
 
@@ -302,6 +311,7 @@
 <script src="https://www.gstatic.com/firebasejs/13.5.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.0/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.0/firebase-messaging-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.0/firebase-app-check-compat.js"></script>
 <script src="js/firebase-config.js"></script>
 <script src="js/app.js"></script>
 </body>
