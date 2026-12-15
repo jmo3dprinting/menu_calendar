@@ -568,6 +568,16 @@
           icon: '📦',
           text: `${actor} movió la tarea "${n.title}" (${formatShortDateKey(n.fromDate)} → ${formatShortDateKey(n.toDate)})`
         };
+      case 'task_edited':
+        return {
+          icon: '✏️',
+          text: `${actor} cambió ${taskOwnerText}: "${n.title}" (${formatShortDateKey(n.date)})`
+        };
+      case 'meal_edited':
+        return {
+          icon: '✏️',
+          text: `${actor} cambió ${ownerText}: "${n.title}" (${formatShortDateKey(n.date)}${slotLabel ? ' · ' + slotLabel : ''})`
+        };
       default:
         return { icon: '🔔', text: `${actor} actualizó el calendario` };
     }
@@ -1964,11 +1974,13 @@
         <span class="drag-handle" title="Mantén pulsado para mover" data-drag-date="${esc(dateKey)}" data-drag-slot="tareas" data-drag-id="${esc(id)}">⋮⋮</span>
         <input type="checkbox" class="check-box" ${item.done ? 'checked' : ''} />
         <div class="entry-main">
-          <div class="entry-title ${item.done ? 'done' : ''}">${esc(item.text)}</div>
-          <div class="entry-meta">${item.time ? '🕒 ' + esc(item.time) + ' · ' : ''}por ${esc(item.author || 'Casa')}</div>
+          <div class="entry-title entry-editable ${item.done ? 'done' : ''}">${esc(item.text)}</div>
+          <div class="entry-meta">${item.time ? '🕒 ' + esc(item.time) + ' · ' : ''}${item.serie ? '🔁 · ' : ''}por ${esc(item.author || 'Casa')}</div>
         </div>
-        <button class="btn btn-ghost btn-xs" title="Eliminar">✕</button>
+        ${compact ? '' : '<button class="btn btn-ghost btn-xs" title="Editar" aria-label="Editar">✏️</button>'}
+        <button class="btn btn-ghost btn-xs" title="Eliminar" aria-label="Eliminar">✕</button>
       `;
+      row.querySelector('.entry-title').onclick = () => openEditEntryModal(dateKey, slotKey, id);
       row.querySelector('input').onchange = (e) => {
         item.done = e.target.checked;
         saveLocal();
@@ -1981,13 +1993,20 @@
       row.innerHTML = `
         <span class="drag-handle" title="Mantén pulsado para mover" data-drag-date="${esc(dateKey)}" data-drag-slot="${esc(slotKey)}" data-drag-id="${esc(id)}">⋮⋮</span>
         <div class="entry-main">
-          <div class="entry-title ${hasRecipe ? 'entry-link' : ''}">${hasRecipe ? '📖 ' : ''}${esc(item.title)}</div>
+          <div class="entry-title ${hasRecipe ? 'entry-link' : 'entry-editable'}">${hasRecipe ? '📖 ' : ''}${esc(item.title)}</div>
           ${compact ? '' : `<div class="entry-meta">por ${esc(item.author || 'Casa')}</div>`}
         </div>
-        <button class="btn btn-ghost btn-xs" title="Eliminar">✕</button>
+        ${compact ? '' : '<button class="btn btn-ghost btn-xs" title="Editar" aria-label="Editar">✏️</button>'}
+        <button class="btn btn-ghost btn-xs" title="Eliminar" aria-label="Eliminar">✕</button>
       `;
-      if (hasRecipe) row.querySelector('.entry-title').onclick = () => openRecipeDetail(item.recipeId);
+      // Con receta: abre la receta. Sin receta: se edita.
+      row.querySelector('.entry-title').onclick = hasRecipe
+        ? () => openRecipeDetail(item.recipeId)
+        : () => openEditEntryModal(dateKey, slotKey, id);
     }
+
+    const editBtn = row.querySelector('button[title="Editar"]');
+    if (editBtn) editBtn.onclick = () => openEditEntryModal(dateKey, slotKey, id);
 
     row.querySelector('button[title="Eliminar"]').onclick = () => deleteCalendarEntries([{ dateKey, slotKey, id }]);
     return row;
@@ -2023,6 +2042,103 @@
     renderCalendar();
     const name = first.slotKey === 'tareas' ? first.item.text : first.item.title;
     showUndoPopup(removed.length === 1 ? `🗑️ "${name}" borrado` : `🗑️ ${removed.length} borrados`, undoCalendarDelete(removed));
+  }
+
+  // Editar una comida o tarea ya puesta en el calendario.
+  function openEditEntryModal(dateKey, slotKey, id, skipHistory = false) {
+    const item = data.calendar[dateKey]?.[slotKey]?.[id];
+    if (!item) return;
+    const isTask = slotKey === 'tareas';
+    const slotInfo = SLOTS.find(s => s.key === slotKey);
+    let recipeId = item.recipeId && data.recipes[item.recipeId] ? item.recipeId : '';
+
+    openModal(`
+      <div class="modal-head">
+        <h2>✏️ Editar ${isTask ? 'tarea' : esc(slotInfo.label.toLowerCase())}</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <p class="settings-hint" style="margin-top:0;">${esc(formatShortDateKey(dateKey))} · ${slotInfo.icon} ${esc(slotInfo.label)}</p>
+      <form id="editEntryForm">
+        ${isTask ? `
+          <label>Tarea o recordatorio</label>
+          <input type="text" id="editText" value="${esc(item.text)}" maxlength="300" required />
+          <label>Hora (opcional)</label>
+          <input type="time" id="editTime" value="${esc(item.time || '')}" />
+          <label class="switch-row" id="editAvisarRow" style="margin-top:10px; ${item.time && isCloudEnabled() ? '' : 'display:none;'}">
+            <span style="font-size:0.85rem;">🔔 Avisar a la familia a esa hora</span>
+            <input type="checkbox" id="editAvisar" ${item.avisar === false ? '' : 'checked'} />
+          </label>
+          <div id="editSerieWrap"></div>
+        ` : `
+          <label>Plato</label>
+          <input type="text" id="editTitle" value="${esc(item.title)}" maxlength="200" required />
+          <div id="editLinkedWrap"></div>
+        `}
+        <div style="margin-top:16px;">
+          <button type="submit" class="btn btn-primary btn-block">Guardar cambios</button>
+        </div>
+      </form>
+    `, { skipHistory, onRestore: () => openEditEntryModal(dateKey, slotKey, id, true) });
+
+    if (isTask) {
+      const timeEl = document.getElementById('editTime');
+      const avisarRow = document.getElementById('editAvisarRow');
+      timeEl.oninput = () => { avisarRow.style.display = (timeEl.value && isCloudEnabled()) ? 'flex' : 'none'; };
+    } else {
+      const linkedWrap = document.getElementById('editLinkedWrap');
+      const renderLinked = () => {
+        if (!recipeId) { linkedWrap.innerHTML = ''; return; }
+        linkedWrap.innerHTML = `
+          <div class="row-gap" style="margin-top:8px; flex-wrap:wrap;">
+            <span class="cal-linked-pill">
+              <span>📖 Vinculada a: ${esc(data.recipes[recipeId].title)}</span>
+              <button type="button" id="btnEditUnlink" title="Desvincular receta" aria-label="Desvincular receta">✕</button>
+            </span>
+            <button type="button" class="btn btn-soft btn-xs" id="btnEditSeeRecipe">Ver receta</button>
+          </div>`;
+        document.getElementById('btnEditUnlink').onclick = () => { recipeId = ''; renderLinked(); };
+        document.getElementById('btnEditSeeRecipe').onclick = () => openRecipeDetail(recipeId);
+      };
+      renderLinked();
+    }
+
+    document.getElementById('editEntryForm').onsubmit = (e) => {
+      e.preventDefault();
+      let changes;
+      if (isTask) {
+        const text = document.getElementById('editText').value.trim();
+        if (!text) return;
+        changes = {
+          text,
+          time: document.getElementById('editTime').value,
+          avisar: document.getElementById('editAvisar').checked
+        };
+      } else {
+        const title = document.getElementById('editTitle').value.trim();
+        if (!title) return;
+        changes = { title, recipeId };
+      }
+      const targets = typeof getSerieTargets === 'function' && isTask ? getSerieTargets(dateKey, id, item) : [{ dateKey, id, item }];
+      targets.forEach(t => {
+        Object.assign(t.item, changes);
+        cloudWrite(`calendar/${t.dateKey}/${slotKey}/${t.id}`, 'PATCH', changes);
+        if (isTask) syncTaskReminder(t.dateKey, t.id, t.item);
+      });
+      saveLocal();
+      if (isOtherUsersEntry(item)) {
+        emitNotification({
+          kind: isTask ? 'task_edited' : 'meal_edited',
+          title: isTask ? changes.text : changes.title,
+          date: dateKey,
+          slot: slotKey,
+          targetAuthor: item.author || '',
+          targetClientId: item.authorClientId || ''
+        });
+      }
+      closeModal();
+      renderCalendar();
+      toast(targets.length > 1 ? `Cambios guardados en ${targets.length} tareas` : 'Cambios guardados');
+    };
   }
 
   function renderSlotDotsHtml(dateKey) {

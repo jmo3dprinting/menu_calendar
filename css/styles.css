@@ -434,6 +434,7 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
   overflow-wrap: break-word;
 }
 .entry-link { color: var(--primary-dark); cursor: pointer; text-decoration: underline; text-decoration-style: dotted; }
+.entry-editable { cursor: pointer; }
 .check-box { width: 22px; height: 22px; accent-color: var(--green); cursor: pointer; flex-shrink: 0; }
 
 /* Drag & Drop */
