@@ -42,6 +42,12 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
+/* Tamaño de letra (⚙️ Familia → Pantalla). Todo usa rem, así que crece a la vez. */
+html[data-text="grande"] { font-size: 112.5%; }
+html[data-text="muy-grande"] { font-size: 125%; }
+/* Se puede ampliar con dos dedos, pero el doble toque no hace zoom (estorbaría al pulsar botones). */
+html { touch-action: manipulation; }
+
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -111,7 +117,7 @@ body {
 .notif-badge {
   background: #ef4444;
   color: #fff;
-  font-size: 0.66rem;
+  font-size: 0.72rem;
   font-weight: 700;
   padding: 1px 5px;
   border-radius: 999px;
@@ -366,7 +372,7 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
   box-shadow: 0 4px 10px rgba(234, 88, 12, 0.25);
 }
 .day-pill.today:not(.active) { border-color: var(--primary); color: var(--primary-dark); }
-.day-pill .d-name { font-size: 0.68rem; text-transform: uppercase; font-weight: 600; opacity: 0.8; }
+.day-pill .d-name { font-size: 0.72rem; text-transform: uppercase; font-weight: 600; opacity: 0.8; }
 .day-pill .d-num { font-size: 1rem; font-weight: 700; }
 .day-dots {
   display: flex;
@@ -604,7 +610,7 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
   right: 28px;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 700;
   background: var(--primary-soft);
   color: var(--primary-dark);
@@ -850,7 +856,7 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
   margin-top: 6px;
 }
 .recipe-tag-badge {
-  font-size: 0.67rem;
+  font-size: 0.72rem;
   font-weight: 600;
   background: var(--primary-soft);
   color: var(--primary-dark);
@@ -1090,7 +1096,7 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
   right: calc(50% - 22px);
   background: var(--primary);
   color: #fff;
-  font-size: 0.65rem;
+  font-size: 0.72rem;
   padding: 1px 5px;
   border-radius: 999px;
   font-weight: 700;

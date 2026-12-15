@@ -4453,12 +4453,29 @@
           <button type="button" class="btn btn-soft btn-block" id="btnCfgNotif">🔔 Activar notificaciones del navegador</button>
         </div>
       ` : ''}
+
+      <div class="settings-section" id="cfgDisplaySection">
+        <h3>👓 Pantalla</h3>
+        <label style="margin-top:0;">Tamaño de letra</label>
+        <select id="cfgTextSize">
+          <option value="normal" ${(cfg.textSize || 'normal') === 'normal' ? 'selected' : ''}>Normal</option>
+          <option value="grande" ${cfg.textSize === 'grande' ? 'selected' : ''}>Grande</option>
+          <option value="muy-grande" ${cfg.textSize === 'muy-grande' ? 'selected' : ''}>Muy grande</option>
+        </select>
+        <div class="settings-hint">También puedes ampliar con dos dedos.</div>
+      </div>
     `, {
       skipHistory,
       onRestore: () => openSettingsModal(true)
     });
 
     bindAccountBox();
+
+    document.getElementById('cfgTextSize').onchange = (e) => {
+      cfg.textSize = e.target.value;
+      saveCfg();
+      applyDisplayPrefs();
+    };
 
     const btnCfgNotif = document.getElementById('btnCfgNotif');
     if (btnCfgNotif && typeof Notification !== 'undefined') {
@@ -4617,10 +4634,18 @@
     renderNotificationsBadge();
   }
 
+  // Preferencias de pantalla de este móvil (tamaño de letra y aspecto).
+  function applyDisplayPrefs() {
+    const root = document.documentElement;
+    if (cfg.textSize && cfg.textSize !== 'normal') root.dataset.text = cfg.textSize;
+    else delete root.dataset.text;
+  }
+
   // ---------------- INICIO ----------------
   registerServiceWorker();
   setupAppLogo();
   initData();
+  applyDisplayPrefs();
   initAppHistory();
   setupCalendarSwipe();
   renderAll();
