@@ -4001,11 +4001,37 @@
     };
   }
 
-  function openRecipeDetail(id, skipHistory = false) {
+  // ---- Raciones: recalcular cantidades ----
+  // «300» → 300, «1/2» → 0,5, «1,5» → 1,5, «1 1/2» → 1,5. Lo que no es un número devuelve null.
+  function parseQty(str) {
+    const s = String(str || '').trim().replace(',', '.');
+    let m = s.match(/^(\d+)\s+(\d+)\/(\d+)$/);
+    if (m) return Number(m[1]) + Number(m[2]) / Number(m[3]);
+    m = s.match(/^(\d+)\/(\d+)$/);
+    if (m) return Number(m[2]) ? Number(m[1]) / Number(m[2]) : null;
+    return /^\d+(\.\d+)?$/.test(s) ? Number(s) : null;
+  }
+  function formatQty(n) {
+    const r = Math.round(n * 100) / 100;
+    return String(r).replace('.', ',');
+  }
+  function scaleIng(ing, factor) {
+    const o = normalizeIng(ing);
+    if (!factor || factor === 1 || o.unit === 'al gusto') return o;
+    const n = parseQty(o.qty);
+    return n === null ? o : { ...o, qty: formatQty(n * factor) };
+  }
+
+  function openRecipeDetail(id, skipHistory = false, servings = null) {
     const r = data.recipes[id];
     if (!r) return;
     const rTags = getRecipeTags(r);
-    const ingList = (r.ingredients || []).map(i => `<li>${esc(formatIng(i))}</li>`).join('');
+    // Con raciones: «Para N personas». Sin raciones: multiplicar (×1, ×1,5, ×2...).
+    const base = Number(r.raciones) > 0 ? Number(r.raciones) : null;
+    let amount = servings || base || 1;
+    const factor = () => base ? amount / base : amount;
+    const ingListHtml = () => (r.ingredients || []).map(i => `<li>${esc(formatIng(scaleIng(i, factor())))}</li>`).join('');
+    const servingsLabel = () => base ? `👥 Para <strong>${amount}</strong> ${amount === 1 ? 'persona' : 'personas'}` : `✖️ Cantidades <strong>×${formatQty(amount)}</strong>`;
     openModal(`
       <div class="modal-head">
         <h2>📖 ${esc(r.title)}</h2>
@@ -4025,8 +4051,16 @@
         <button class="btn btn-primary btn-block" id="btnScheduleRec">📅 Programar en calendario</button>
         ${(r.ingredients && r.ingredients.length) ? `<button class="btn btn-soft btn-block" id="btnSendIngShop">🛒 Enviar ingredientes a la compra</button>` : ''}
       </div>
-      <strong>Ingredientes:</strong>
-      <ul style="margin:6px 0 14px; padding-left:20px; font-size:0.92rem;">${ingList || '<li>Sin ingredientes especificados</li>'}</ul>
+      <div class="row-gap" style="justify-content:space-between; flex-wrap:wrap;">
+        <strong>Ingredientes:</strong>
+        ${(r.ingredients && r.ingredients.length) ? `
+          <div class="servings-stepper">
+            <button type="button" class="btn btn-ghost btn-xs" id="btnServLess" aria-label="Menos">−</button>
+            <span id="servLabel">${servingsLabel()}</span>
+            <button type="button" class="btn btn-ghost btn-xs" id="btnServMore" aria-label="Más">+</button>
+          </div>` : ''}
+      </div>
+      <ul id="recIngList" style="margin:6px 0 14px; padding-left:20px; font-size:0.92rem;">${ingListHtml() || '<li>Sin ingredientes especificados</li>'}</ul>
       <strong>Preparación:</strong>
       <p style="white-space:pre-line; font-size:0.92rem; margin:6px 0 16px;">${esc(r.steps || 'Sin instrucciones.')}</p>
       <div class="row-gap">
@@ -4035,12 +4069,21 @@
       </div>
     `, {
       skipHistory,
-      onRestore: () => openRecipeDetail(id, true)
+      onRestore: () => openRecipeDetail(id, true, amount)
     });
+
+    const less = document.getElementById('btnServLess');
+    const more = document.getElementById('btnServMore');
+    const refreshServings = () => {
+      document.getElementById('servLabel').innerHTML = servingsLabel();
+      document.getElementById('recIngList').innerHTML = ingListHtml();
+    };
+    if (less) less.onclick = () => { amount = base ? Math.max(1, amount - 1) : Math.max(0.5, amount - 0.5); refreshServings(); };
+    if (more) more.onclick = () => { amount = base ? Math.min(40, amount + 1) : Math.min(10, amount + 0.5); refreshServings(); };
 
     document.getElementById('btnScheduleRec').onclick = () => openQuickScheduleModal(r.title, id);
     const btnSend = document.getElementById('btnSendIngShop');
-    if (btnSend) btnSend.onclick = () => openSendIngredientsModal(id);
+    if (btnSend) btnSend.onclick = () => openSendIngredientsModal(id, false, factor());
     document.getElementById('btnEditRec').onclick = () => openRecipeForm(id);
     document.getElementById('btnDelRec').onclick = () => {
       if (!confirm(`¿Eliminar "${r.title}"?`)) return;
@@ -4055,10 +4098,11 @@
     };
   }
 
-  function openSendIngredientsModal(recipeId, skipHistory = false) {
+  function openSendIngredientsModal(recipeId, skipHistory = false, factor = 1) {
     const r = data.recipes[recipeId];
     if (!r) return;
-    const rowsHtml = (r.ingredients || []).map((ing, idx) => {
+    const ingredients = (r.ingredients || []).map(i => scaleIng(i, factor));
+    const rowsHtml = ingredients.map((ing, idx) => {
       const name = getIngName(ing) || formatIng(ing);
       // Lo que ya está en la lista o en casa sale sin marcar, para no repetirlo.
       const inList = Boolean(findPendingShop(name));
@@ -4090,7 +4134,7 @@
       <button class="btn btn-primary btn-block" id="btnConfirmSendIng">Añadir seleccionados a la cesta</button>
     `, {
       skipHistory,
-      onRestore: () => openSendIngredientsModal(recipeId, true)
+      onRestore: () => openSendIngredientsModal(recipeId, true, factor)
     });
 
     let allChecked = true;
@@ -4103,7 +4147,7 @@
     document.getElementById('btnConfirmSendIng').onclick = () => {
       let added = 0, already = 0;
       sheet.querySelectorAll('.ing-pick:checked').forEach(cb => {
-        const ing = r.ingredients[Number(cb.dataset.idx)];
+        const ing = ingredients[Number(cb.dataset.idx)];
         if (!ing) return;
         const name = getIngName(ing) || formatIng(ing);
         const res = addShoppingItem(name, getIngQtyText(ing));
@@ -4236,8 +4280,16 @@
         <label>Nombre del plato</label>
         <input type="text" id="recTitle" value="${esc(r.title)}" required placeholder="Ej. Paella mixta" />
 
-        <label>Tiempo estimado (opcional)</label>
-        <input type="text" id="recTime" value="${esc(r.time || '')}" placeholder="Ej. 30 min" />
+        <div class="row-gap" style="align-items:flex-end;">
+          <div style="flex:1;">
+            <label>Tiempo estimado (opcional)</label>
+            <input type="text" id="recTime" value="${esc(r.time || '')}" placeholder="Ej. 30 min" />
+          </div>
+          <div style="width:120px;">
+            <label>Raciones</label>
+            <input type="number" id="recServings" value="${Number(r.raciones) > 0 ? Number(r.raciones) : ''}" min="1" max="40" inputmode="numeric" placeholder="Ej. 4" />
+          </div>
+        </div>
 
         <label id="recTagsCountLabel">Tags (selecciona todos los que apliquen)</label>
         <div id="recTagsContainer" style="border:1px solid var(--border); border-radius:12px; padding:10px; background:var(--card);"></div>
@@ -4426,6 +4478,7 @@
         title: document.getElementById('recTitle').value.trim(),
         tags: [...new Set(selectedTags)],
         time: document.getElementById('recTime').value.trim(),
+        raciones: Math.min(40, Math.max(0, Math.round(Number(document.getElementById('recServings').value) || 0))) || null,
         image: imgInput.value.trim(),
         ingredients: cleanIngredients,
         steps: document.getElementById('recSteps').value.trim(),

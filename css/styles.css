@@ -1074,6 +1074,8 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
   align-items: center;
   gap: 8px;
 }
+.servings-stepper { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; background: var(--surface-3); border-radius: 999px; padding: 3px; }
+.servings-stepper .btn { border-radius: 999px; min-width: 30px; }
 .cal-linked-pill {
   display: inline-flex;
   align-items: center;
