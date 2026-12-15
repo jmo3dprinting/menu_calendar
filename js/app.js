@@ -4560,6 +4560,19 @@
           <option value="dark" ${cfg.theme === 'dark' ? 'selected' : ''}>Oscuro</option>
         </select>
       </div>
+
+      ${currentUser ? `
+        <div class="settings-section">
+          <h3>🗑️ Borrar cuenta</h3>
+          <div class="settings-hint" style="margin-top:0;">Borra tu cuenta de Nuestra Cocina y tus datos. En las casas compartidas se borra tu ficha; las casas en las que eres la última persona se borran enteras.</div>
+          <button type="button" class="btn btn-danger btn-sm" id="btnDeleteAccount" style="margin-top:10px;">Borrar mi cuenta y mis datos</button>
+        </div>
+      ` : ''}
+
+      <div class="settings-links">
+        <a href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a> ·
+        <a href="borrar-cuenta.html" target="_blank" rel="noopener">Cómo borrar tu cuenta</a>
+      </div>
     `, {
       skipHistory,
       onRestore: () => openSettingsModal(true)
@@ -4577,6 +4590,9 @@
       saveCfg();
       applyDisplayPrefs();
     };
+
+    const delAccBtn = document.getElementById('btnDeleteAccount');
+    if (delAccBtn) delAccBtn.onclick = () => openDeleteAccountModal();
 
     document.getElementById('btnBackupExport').onclick = exportBackup;
     const backupFile = document.getElementById('backupFile');
@@ -4747,6 +4763,80 @@
     renderInventory();
     renderRecipes();
     renderNotificationsBadge();
+  }
+
+  // ---------------- BORRAR CUENTA Y DATOS ----------------
+  // Obligatorio para Google Play: la persona puede borrar su cuenta y sus datos desde la app.
+  function openDeleteAccountModal(skipHistory = false) {
+    if (!currentUser) return;
+    openModal(`
+      <div class="modal-head">
+        <h2>🗑️ Borrar mi cuenta</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <p style="margin-top:0;">Se borrará <strong>para siempre</strong>:</p>
+      <ul style="margin:0 0 10px; padding-left:20px; font-size:0.9rem;">
+        <li>Tu cuenta de Nuestra Cocina (${esc(currentUser.email || '')}).</li>
+        <li>Tu ficha en cada casa: dejarás de estar en ellas.</li>
+        <li>Las casas en las que eres la última persona, con todos sus datos.</li>
+        <li>Los móviles con avisos activados y lo guardado en este móvil.</li>
+      </ul>
+      <p class="settings-hint">Lo que añadiste en casas compartidas (recetas, comidas...) se queda para el resto de la familia. Si quieres conservar algo, descarga antes una copia de seguridad.</p>
+      <label>Para confirmar, escribe <strong>BORRAR</strong></label>
+      <input type="text" id="delAccConfirm" autocomplete="off" autocapitalize="characters" />
+      <button type="button" class="btn btn-danger btn-block" id="btnDelAccGo" style="margin-top:12px;" disabled>Borrar mi cuenta para siempre</button>
+      <div class="settings-hint">Google te pedirá que elijas tu cuenta otra vez para comprobar que eres tú.</div>
+    `, { skipHistory, onRestore: () => openDeleteAccountModal(true) });
+
+    const inp = document.getElementById('delAccConfirm');
+    const go = document.getElementById('btnDelAccGo');
+    inp.oninput = () => { go.disabled = inp.value.trim().toUpperCase() !== 'BORRAR'; };
+    go.onclick = async () => {
+      go.disabled = true;
+      go.textContent = 'Borrando...';
+      const ok = await deleteMyAccount();
+      if (!ok) { go.disabled = false; go.textContent = 'Borrar mi cuenta para siempre'; }
+    };
+  }
+
+  async function deleteMyAccount() {
+    const user = currentUser;
+    if (!user || !fb) return false;
+    // 1) Google pide haber entrado hace poco para borrar una cuenta: se vuelve a comprobar.
+    try {
+      const provider = new firebase.auth.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      await user.reauthenticateWithPopup(provider);
+    } catch (err) {
+      if (err && err.code === 'auth/user-mismatch') toast('⚠️ Elige la misma cuenta de Google con la que entraste.', 4500);
+      else if (!(err && (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request'))) toast('⚠️ No se pudo comprobar tu cuenta. ¿Hay internet?', 4000);
+      return false;
+    }
+    try {
+      stopCloud();
+      // 2) Salir de cada casa (y borrar las que se quedan vacías).
+      const houses = await loadMyHouses();
+      for (const casaId of Object.keys(houses)) {
+        try { await leaveHouseCloud(casaId, await getLeavePlan(casaId)); }
+        catch (e) { console.warn('No se pudo salir de', casaId, e); }
+      }
+      // 3) Avisos y datos personales.
+      if (messaging) await messaging.deleteToken().catch(() => {});
+      await fb.db.ref(`usuarios/${user.uid}`).remove();
+      // 4) La cuenta.
+      await user.delete();
+    } catch (err) {
+      console.warn('No se pudo borrar la cuenta', err);
+      toast('⚠️ No se pudo terminar de borrar la cuenta. Inténtalo de nuevo.', 4500);
+      if (cfg.casaId) connectCloud(false);
+      return false;
+    }
+    // 5) Lo guardado en este móvil.
+    [LOCAL_KEY, CFG_KEY, NOTIF_META_KEY, PENDING_KEY].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+    closeModal();
+    alert('Tu cuenta y tus datos se han borrado. ¡Gracias por usar Nuestra Cocina!');
+    location.replace(location.pathname);
+    return true;
   }
 
   // ---------------- COPIA DE SEGURIDAD ----------------

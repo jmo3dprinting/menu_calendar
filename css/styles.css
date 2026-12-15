@@ -1393,6 +1393,8 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
 .settings-section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
 .settings-section h3 { margin: 0 0 8px; font-size: 0.95rem; }
 .settings-hint { font-size: 0.76rem; color: var(--muted); margin-top: 5px; line-height: 1.35; }
+.settings-links { margin-top: 18px; text-align: center; font-size: 0.8rem; color: var(--muted); }
+.settings-links a, .welcome-note a { color: var(--primary-dark); }
 .member-row { display: flex; align-items: center; gap: 9px; padding: 7px 0; }
 .member-row + .member-row { border-top: 1px dashed var(--border); }
 .member-row .account-avatar { width: 32px; height: 32px; font-size: 0.8rem; }
