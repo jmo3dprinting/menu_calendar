@@ -804,6 +804,7 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
   border-color: #fed7aa;
 }
 .notif-icon { font-size: 1.2rem; line-height: 1.2; flex-shrink: 0; }
+.notif-body[data-open-notif] { cursor: pointer; }
 .notif-body { flex: 1; min-width: 0; }
 .notif-text { font-size: 0.86rem; font-weight: 600; color: var(--text); }
 .notif-time { font-size: 0.73rem; color: var(--muted); margin-top: 3px; }

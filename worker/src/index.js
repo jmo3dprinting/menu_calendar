@@ -175,6 +175,8 @@ async function handleAvisar(request, env) {
   const casa = cleanText(body.casa, 40);
   const text = cleanText(body.body, 300);
   const id = cleanText(body.id, 40);
+  // A dónde lleva el aviso al pulsarlo (solo direcciones de la propia app: ./?dia=..., ./?receta=..., ./?ir=...).
+  const url = /^\.\/(\?(dia=\d{4}-\d{2}-\d{2}|receta=[-\w%]{1,60}|ir=[a-z]{1,20}))?$/.test(body.url || '') ? body.url : './';
   if (!/^[-\w]{10,40}$/.test(casa) || !text) return json({ error: 'Faltan datos' }, 400);
 
   const miembros = (await db(env, `hogares/${casa}/miembros`)) || {};
@@ -186,7 +188,7 @@ async function handleAvisar(request, env) {
     title: `Nuestra Cocina · ${cleanText(nombre, 60)}`,
     body: text,
     tag: id || `aviso-${Date.now()}`,
-    url: './'
+    url
   });
   return json({ enviados: sent });
 }
@@ -223,7 +225,7 @@ async function runReminders(env) {
               title: `⏰ Recordatorio · ${cleanText(nombre || 'Casa', 60)}`,
               body: `${cleanText(task.text, 200)}${task.time ? ' · ' + task.time : ''}`,
               tag: `rec-${r.tarea}`,
-              url: './'
+              url: `./?dia=${r.fecha}`
             });
           }
         }

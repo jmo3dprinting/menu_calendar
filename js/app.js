@@ -165,6 +165,7 @@
   };
 
   const appBootTime = Date.now();
+  let startTarget = null; // sitio al que ir al abrir la app desde un aviso
   let undoState = null;
   let shopCatManualOverride = false;
   let suppressNextClickUntil = 0;
@@ -583,6 +584,50 @@
     }
   }
 
+  // A dónde lleva un aviso: { dia } | { receta } | { ir: 'inventario' }.
+  function notifTarget(n) {
+    if (!n) return {};
+    if (n.kind === 'recipe_added') return n.recipeId ? { receta: n.recipeId } : { ir: 'recetas' };
+    if (n.kind === 'cooked_added') return { ir: 'inventario' };
+    const dia = n.toDate || n.date;
+    return /^\d{4}-\d{2}-\d{2}$/.test(dia || '') ? { dia } : {};
+  }
+
+  // Dirección para abrir la app en ese sitio desde un aviso del móvil.
+  function targetUrl(t) {
+    if (t.dia) return `./?dia=${t.dia}`;
+    if (t.receta) return `./?receta=${encodeURIComponent(t.receta)}`;
+    if (t.ir) return `./?ir=${t.ir}`;
+    return './';
+  }
+
+  function targetFromParams(params) {
+    const dia = params.get('dia');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dia || '')) return { dia };
+    const receta = params.get('receta');
+    if (receta && /^[-\w]{1,40}$/.test(receta)) return { receta };
+    const ir = params.get('ir');
+    if (['calendario', 'compra', 'inventario', 'recetas'].includes(ir)) return { ir };
+    return null;
+  }
+
+  // Lleva la app al sitio indicado.
+  function goToTarget(t) {
+    if (!t) return;
+    if (t.dia) {
+      state.selectedDate = t.dia;
+      syncOffsetsToSelected();
+      navigateState({ activeTab: 'calendar', calMode: 'day' });
+      window.scrollTo(0, 0);
+    } else if (t.receta) {
+      navigateState({ activeTab: 'recipes' });
+      if (data.recipes[t.receta]) openRecipeDetail(t.receta);
+    } else if (t.ir) {
+      const tab = { calendario: 'calendar', compra: 'shopping', inventario: 'inventory', recetas: 'recipes' }[t.ir];
+      navigateState(tab === 'inventory' ? { activeTab: tab, invSubTab: 'cooked' } : { activeTab: tab });
+    }
+  }
+
   function getIncomingNotifications() {
     return Object.entries(data.notifications || {})
       .filter(([id, n]) => n && n.actorClientId !== MY_CLIENT_ID && !notifMeta.dismissedIds[id])
@@ -622,15 +667,19 @@
       if (navigator.vibrate) {
         try { navigator.vibrate([90, 50, 90]); } catch (e) {}
       }
-      showDeviceNotification(`${parts.icon} ${parts.text}`, latestId);
+      // Con la app a la vista basta el mensajito de arriba. Si está en segundo plano y este móvil
+      // no recibe avisos de la nube (que ya llegan solos), se muestra el aviso del sistema.
+      if (document.visibilityState !== 'visible' && !cfg.pushOn) {
+        showDeviceNotification(`${parts.icon} ${parts.text}`, latestId, targetUrl(notifTarget(latestNotif)));
+      }
     }
   }
 
   // Muestra un aviso del sistema. En Android solo funciona a través del service worker;
   // si no está disponible (p. ej. en algún navegador de ordenador antiguo) se usa el aviso clásico.
-  async function showDeviceNotification(body, tag) {
+  async function showDeviceNotification(body, tag, url = './') {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-    const options = { body, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
+    const options = { body, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url } };
     try {
       if ('serviceWorker' in navigator) {
         const reg = await navigator.serviceWorker.getRegistration();
@@ -645,6 +694,19 @@
     if (!/^https:|^http:\/\/(localhost|127\.0\.0\.1)/.test(location.href)) return;
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+    // Mensajes del service worker: se ha pulsado un aviso, o llega uno con la app a la vista.
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      const msg = e.data || {};
+      if (msg.type === 'abrir') {
+        try { goToTarget(targetFromParams(new URL(msg.url, location.href).searchParams)); } catch (err) {}
+      } else if (msg.type === 'aviso') {
+        // Los cambios de la familia ya salen por la nube; aquí solo los recordatorios y avisos de la nevera.
+        if (/^(rec-|nevera-)/.test(msg.tag || '')) {
+          toast(`${msg.title ? msg.title + ': ' : ''}${msg.body || ''}`, 6000);
+          if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch (err) {} }
+        }
+      }
     });
   }
 
@@ -672,7 +734,7 @@
           return `
             <div class="notif-item ${isUnread ? 'unread' : ''}">
               <div class="notif-icon">${parts.icon}</div>
-              <div class="notif-body">
+              <div class="notif-body" data-open-notif="${esc(id)}" role="button" tabindex="0">
                 <div class="notif-text">${esc(parts.text)}</div>
                 <div class="notif-time">${esc(timeStr)}</div>
               </div>
@@ -721,6 +783,16 @@
         } catch (e) {}
       };
     }
+
+    // Pulsar un aviso lleva a lo que cuenta (el día del calendario, la receta o los platos hechos).
+    sheet.querySelectorAll('[data-open-notif]').forEach(el => {
+      el.onclick = () => {
+        const n = data.notifications[el.dataset.openNotif];
+        if (!n) return;
+        closeModal();
+        setTimeout(() => goToTarget(notifTarget(n)), 60);
+      };
+    });
 
     sheet.querySelectorAll('[data-dismiss-notif]').forEach(btn => {
       btn.onclick = () => {
@@ -1399,7 +1471,7 @@
       await fetch(`${window.NC_AVISOS_URL.replace(/\/+$/, '')}/avisar`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ casa: cfg.casaId, id, body: `${parts.icon} ${parts.text}` })
+        body: JSON.stringify({ casa: cfg.casaId, id, body: `${parts.icon} ${parts.text}`, url: targetUrl(notifTarget(notif)) })
       });
     } catch (e) {
       console.warn('No se pudo avisar a la familia', e);
@@ -1463,6 +1535,9 @@
     } else if (params.get('casa') || params.get('db')) {
       history.replaceState({}, '', location.pathname);
     }
+    // Abierta desde un aviso: ?dia=AAAA-MM-DD, ?receta=<id> o ?ir=inventario
+    startTarget = targetFromParams(params);
+    if (startTarget) history.replaceState({}, '', location.pathname);
     if (cfg.pendingInvite) {
       document.getElementById('welcomeSub').textContent = '🏠 Te han invitado a una casa. Entra con tu cuenta de Google para unirte.';
     }
@@ -4240,7 +4315,7 @@
       data.recipes[id] = rec;
       saveLocal();
       cloudWrite(`recipes/${id}`, 'PUT', rec);
-      if (!editId) emitNotification({ kind: 'recipe_added', title: rec.title, targetAuthor: '', targetClientId: '' });
+      if (!editId) emitNotification({ kind: 'recipe_added', title: rec.title, recipeId: id, targetAuthor: '', targetClientId: '' });
       closeModal();
       renderRecipes();
       renderInventory();
@@ -4510,4 +4585,5 @@
   setupCalendarSwipe();
   renderAll();
   setupAuth();
+  if (startTarget) goToTarget(startTarget);
 })();

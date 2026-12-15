@@ -106,10 +106,19 @@ self.addEventListener('push', (event) => {
     badge: 'icons/icon-192.png',
     data: { url: d.url || './' }
   };
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil((async () => {
+    // Con la app a la vista no se muestra el aviso del sistema: la app enseña su propio mensajito.
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const visible = all.filter(c => c.url.startsWith(self.registration.scope) && c.visibilityState === 'visible');
+    if (visible.length) {
+      visible.forEach(c => c.postMessage({ type: 'aviso', title, body: options.body, tag: d.tag || '', url: options.data.url }));
+      return;
+    }
+    await self.registration.showNotification(title, options);
+  })());
 });
 
-// Avisos: al pulsar uno, enfocar la app si ya está abierta o abrirla.
+// Avisos: al pulsar uno, enfocar la app si ya está abierta (y llevarla al día o receta del aviso) o abrirla.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const target = new URL((event.notification.data && event.notification.data.url) || './', self.registration.scope).href;
@@ -118,9 +127,7 @@ self.addEventListener('notificationclick', (event) => {
     for (const client of all) {
       if (client.url.startsWith(self.registration.scope) && 'focus' in client) {
         await client.focus();
-        if (target !== self.registration.scope && 'navigate' in client) {
-          try { await client.navigate(target); } catch (e) {}
-        }
+        if (target !== self.registration.scope) client.postMessage({ type: 'abrir', url: target });
         return;
       }
     }
