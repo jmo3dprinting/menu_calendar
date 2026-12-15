@@ -4240,7 +4240,7 @@
         <input type="text" id="recTime" value="${esc(r.time || '')}" placeholder="Ej. 30 min" />
 
         <label id="recTagsCountLabel">Tags (selecciona todos los que apliquen)</label>
-        <div id="recTagsContainer" style="border:1px solid var(--border); border-radius:12px; padding:10px; background:#fff;"></div>
+        <div id="recTagsContainer" style="border:1px solid var(--border); border-radius:12px; padding:10px; background:var(--card);"></div>
         <div class="row-gap" style="margin-top:8px;">
           <input type="text" id="customTagInput" placeholder="Añadir tag personalizado (ej. Sin gluten)" />
           <button type="button" class="btn btn-soft btn-sm" id="btnAddCustomTag" style="white-space:nowrap;">+ Tag</button>
@@ -4542,6 +4542,12 @@
           <option value="muy-grande" ${cfg.textSize === 'muy-grande' ? 'selected' : ''}>Muy grande</option>
         </select>
         <div class="settings-hint">También puedes ampliar con dos dedos.</div>
+        <label>Aspecto</label>
+        <select id="cfgTheme">
+          <option value="auto" ${(cfg.theme || 'auto') === 'auto' ? 'selected' : ''}>Automático (como el móvil)</option>
+          <option value="light" ${cfg.theme === 'light' ? 'selected' : ''}>Claro</option>
+          <option value="dark" ${cfg.theme === 'dark' ? 'selected' : ''}>Oscuro</option>
+        </select>
       </div>
     `, {
       skipHistory,
@@ -4552,6 +4558,11 @@
 
     document.getElementById('cfgTextSize').onchange = (e) => {
       cfg.textSize = e.target.value;
+      saveCfg();
+      applyDisplayPrefs();
+    };
+    document.getElementById('cfgTheme').onchange = (e) => {
+      cfg.theme = e.target.value;
       saveCfg();
       applyDisplayPrefs();
     };
@@ -4718,6 +4729,12 @@
     const root = document.documentElement;
     if (cfg.textSize && cfg.textSize !== 'normal') root.dataset.text = cfg.textSize;
     else delete root.dataset.text;
+    if (cfg.theme === 'dark' || cfg.theme === 'light') root.dataset.theme = cfg.theme;
+    else delete root.dataset.theme;
+    // Color de la barra del sistema a juego con el aspecto.
+    const dark = cfg.theme === 'dark' || (cfg.theme !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', dark ? '#9a3412' : '#ea580c');
   }
 
   // ---------------- INICIO ----------------
