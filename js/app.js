@@ -2183,7 +2183,7 @@
         <span class="drag-handle" title="Mantén pulsado para mover" data-drag-date="${esc(dateKey)}" data-drag-slot="${esc(slotKey)}" data-drag-id="${esc(id)}">⋮⋮</span>
         <div class="entry-main">
           <div class="entry-title ${hasRecipe ? 'entry-link' : 'entry-editable'}">${hasRecipe ? '📖 ' : ''}${esc(item.title)}</div>
-          ${compact ? '' : `<div class="entry-meta">por ${esc(item.author || 'Casa')}</div>`}
+          ${compact ? '' : `<div class="entry-meta">por ${esc(item.author || 'Casa')}${item.comensales ? ` · 👥 ${esc(item.comensales)}` : ''}</div>`}
         </div>
         ${compact ? '' : '<button class="btn btn-ghost btn-xs" title="Editar" aria-label="Editar">✏️</button>'}
         <button class="btn btn-ghost btn-xs" title="Eliminar" aria-label="Eliminar">✕</button>
@@ -2409,6 +2409,7 @@
           <label>Plato</label>
           <input type="text" id="editTitle" value="${esc(item.title)}" maxlength="200" required />
           <div id="editLinkedWrap"></div>
+          ${dinersFieldHtml('editDiners', item.comensales || '')}
         `}
         <div class="row-gap" style="align-items:flex-end;">
           <div style="flex:1;">
@@ -2479,7 +2480,7 @@
       } else {
         const title = document.getElementById('editTitle').value.trim();
         if (!title) return;
-        changes = { title, recipeId };
+        changes = { title, recipeId, comensales: readDiners('editDiners') };
       }
       const newDate = document.getElementById('editDate').value || dateKey;
       const newSlot = isTask ? slotKey : (document.getElementById('editSlot').value || slotKey);
@@ -2880,6 +2881,21 @@
     return days;
   }
 
+  // Cuántos comen en una comida: lo puesto en esa comida o, si no, lo normal de la casa (⚙️, en este móvil).
+  function mealDiners(entry) {
+    const n = Number(entry && entry.comensales) || Number(cfg.comensales) || 0;
+    return n > 0 ? Math.min(30, Math.round(n)) : 0;
+  }
+  function dinersFieldHtml(id, value) {
+    return `
+      <label>👥 Cuántos coméis (opcional)</label>
+      <input type="number" id="${id}" min="1" max="30" inputmode="numeric" value="${value ? esc(value) : ''}" placeholder="${cfg.comensales ? `Normalmente ${esc(cfg.comensales)}` : 'Ej. 4'}" />`;
+  }
+  function readDiners(id) {
+    const n = Math.round(Number(document.getElementById(id)?.value) || 0);
+    return n >= 1 && n <= 30 ? n : null;
+  }
+
   function weekShoppingList(weekOffset) {
     const groups = [];
     const noRecipe = [];
@@ -2888,13 +2904,17 @@
         Object.values(data.calendar[day]?.[slot] || {}).forEach(entry => {
           const r = entry && entry.recipeId && data.recipes[entry.recipeId];
           if (!r) { if (entry && entry.title) noRecipe.push(`${entry.title} (${formatShortDateKey(day)})`); return; }
+          // Si la receta dice para cuántos es y sabemos cuántos comen, se recalculan las cantidades.
+          const diners = mealDiners(entry);
+          const factor = diners && Number(r.raciones) > 0 ? diners / Number(r.raciones) : 1;
           (r.ingredients || []).forEach(ing => {
             const o = normalizeIng(ing);
             if (!o.name || BASIC_INGREDIENT_RE.test(norm(o.name))) return;
             let g = groups.find(x => sameExactProduct(x.name, o.name));
             if (!g) { g = { name: o.name, totals: {}, texts: [], dishes: new Set() }; groups.push(g); }
-            g.dishes.add(r.title);
+            g.dishes.add(factor !== 1 ? `${r.title} (${diners} pers.)` : r.title);
             let n = parseQty(o.qty), unit = o.unit || '';
+            if (n !== null) n *= factor;
             if (unit === 'al gusto' || n === null) {
               const t = getIngQtyText(o);
               if (t && !g.texts.includes(t)) g.texts.push(t);
@@ -2953,7 +2973,7 @@
         <button type="button" class="btn btn-ghost btn-sm" id="btnWSNext" aria-label="Semana siguiente">▶</button>
       </div>
       ${groups.length ? `
-        <p class="settings-hint" style="margin-top:0;">Ingredientes de las recetas programadas esa semana. Lo que ya tenéis sale sin marcar.</p>
+        <p class="settings-hint" style="margin-top:0;">Ingredientes de las recetas programadas esa semana${cfg.comensales ? `, calculados para ${esc(cfg.comensales)} (o los que pusisteis en cada comida)` : ''}. Lo que ya tenéis sale sin marcar.</p>
         <div style="max-height:46vh; overflow-y:auto; margin-bottom:10px;">${rows}</div>
         <button type="button" class="btn btn-primary btn-block" id="btnWSAdd">Añadir marcados a la compra</button>
       ` : `<div class="empty-msg">No hay recetas con ingredientes programadas esa semana.<br>Pon comidas eligiendo una receta guardada para que salgan aquí.</div>`}
@@ -4856,6 +4876,7 @@
         <label>Plato a agendar (puedes editarlo o escribir comida libre)</label>
         <input type="text" id="calMealTitle" placeholder="Ej. Tortilla francesa con ensalada" />
         <div id="calLinkedWrap" style="display:none;"></div>
+        ${dinersFieldHtml('calMealDiners', cfg.comensales || '')}
 
         <div style="margin-top:16px;">
           <button type="submit" class="btn btn-primary btn-block">Guardar en el calendario</button>
@@ -5035,6 +5056,8 @@
         author: cfg.userName || 'Yo',
         authorClientId: MY_CLIENT_ID
       };
+      const diners = readDiners('calMealDiners');
+      if (diners) entry.comensales = diners;
 
       data.calendar[dateKey][slotKey][id] = entry;
       saveLocal();
@@ -5965,6 +5988,13 @@
         <div class="settings-hint">${cfg.lastBackup ? `Última copia desde este móvil: ${esc(ageText(daysSince(toDateKey(new Date(cfg.lastBackup)))))}.` : 'Aún no has descargado ninguna copia desde este móvil.'}</div>
       </div>
 
+      <div class="settings-section">
+        <h3>👥 Comensales</h3>
+        <label style="margin-top:0;">Normalmente coméis (para calcular la compra del menú)</label>
+        <input type="number" id="cfgDiners" min="1" max="30" inputmode="numeric" value="${cfg.comensales ? esc(cfg.comensales) : ''}" placeholder="Ej. 4" />
+        <div class="settings-hint">Se guarda en este móvil. En cada comida se puede poner otro número. Solo cuenta en las recetas que dicen para cuántas raciones son.</div>
+      </div>
+
       <div class="settings-section" id="cfgDisplaySection">
         <h3>👓 Pantalla</h3>
         <label style="margin-top:0;">Tamaño de letra</label>
@@ -6001,6 +6031,13 @@
 
     bindAccountBox();
 
+    document.getElementById('cfgDiners').onchange = (e) => {
+      const n = Math.round(Number(e.target.value) || 0);
+      if (n >= 1 && n <= 30) cfg.comensales = n; else delete cfg.comensales;
+      e.target.value = cfg.comensales || '';
+      saveCfg();
+      toast(cfg.comensales ? `👥 Normalmente coméis ${cfg.comensales}` : 'Sin número de comensales');
+    };
     document.getElementById('cfgTextSize').onchange = (e) => {
       cfg.textSize = e.target.value;
       saveCfg();
