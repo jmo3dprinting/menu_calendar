@@ -3796,6 +3796,45 @@
 
   // Añade a la compra sin repetir. Si ya está pendiente, solo suma la cantidad nueva (si la hay).
   // Devuelve { status: 'added' | 'updated' | 'dup', id, item }. No llama a saveLocal ni pinta.
+  // ---- Sumar cantidades: «1 kg» + «500 g» = «1,5 kg»; «2 latas» + «1 lata» = «3 latas» ----
+  // Lo que no se puede sumar (2 latas + 300 g, «un poco») se junta con «+».
+  const QTY_MASS = { g: 1, gr: 1, grs: 1, gramo: 1, gramos: 1, kg: 1000, kilo: 1000, kilos: 1000 };
+  const QTY_VOL = { ml: 1, cl: 10, l: 1000, litro: 1000, litros: 1000 };
+  const QTY_COUNT = new Set(['', 'ud', 'uds', 'u', 'unidad', 'unidades']);
+
+  function parseQtyPart(text) {
+    const m = String(text || '').trim().match(/^(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:[.,]\d+)?)\s*([a-záéíóúñ]*)\.?$/i);
+    if (!m) return null;
+    const n = parseQty(m[1]);
+    if (n === null) return null;
+    const word = m[2].toLowerCase();
+    if (QTY_MASS[word]) return { family: 'masa', n: n * QTY_MASS[word] };
+    if (QTY_VOL[word]) return { family: 'volumen', n: n * QTY_VOL[word] };
+    if (QTY_COUNT.has(word)) return { family: 'ud', n };
+    return { family: 'palabra:' + stemEs(norm(word)), n, word: m[2] };
+  }
+
+  function sumQtyTexts(a, b) {
+    const totals = new Map(); // familia → { n, word }
+    const loose = [];         // trozos que no se pueden sumar
+    [a, b].join(' + ').split('+').map(s => s.trim()).filter(Boolean).forEach(part => {
+      const p = parseQtyPart(part);
+      if (!p) { if (!loose.includes(part)) loose.push(part); return; }
+      const cur = totals.get(p.family);
+      if (cur) {
+        cur.n += p.n;
+        if ((p.word || '').length > cur.word.length) cur.word = p.word; // «latas» mejor que «lata»
+      } else totals.set(p.family, { n: p.n, word: p.word || '' });
+    });
+    const parts = [...totals.entries()].map(([family, t]) => {
+      if (family === 'masa') return t.n >= 1000 ? `${formatQty(t.n / 1000)} kg` : `${formatQty(t.n)} g`;
+      if (family === 'volumen') return t.n >= 1000 ? `${formatQty(t.n / 1000)} l` : `${formatQty(t.n)} ml`;
+      if (family === 'ud') return formatQty(t.n);
+      return `${formatQty(t.n)} ${t.word}`;
+    });
+    return [...parts, ...loose].join(' + ');
+  }
+
   function addShoppingItem(text, qty = '', cat = '') {
     const name = String(text || '').trim().slice(0, 200);
     qty = String(qty || '').trim();
@@ -3803,7 +3842,7 @@
     if (dup) {
       const [sid, s] = dup;
       if (qty && qty !== s.qty) {
-        s.qty = (s.qty ? `${s.qty} + ${qty}` : qty).slice(0, 60);
+        s.qty = sumQtyTexts(s.qty, qty).slice(0, 60);
         cloudWrite(`shopping/${sid}`, 'PATCH', { qty: s.qty });
         return { status: 'updated', id: sid, item: s };
       }
