@@ -70,12 +70,31 @@
             }
           },
           "inventory": {
-            "cooked": { ".validate": true },
-            "pantry": { ".validate": true },
-            "cookable": { ".validate": true },
+            "cooked": {
+              "$id": {
+                "title": { ".validate": "newData.isString() && newData.val().length <= 200" },
+                "location": { ".validate": "newData.isString() && newData.val().length <= 40" }
+              }
+            },
+            "pantry": {
+              "$id": {
+                "name": { ".validate": "newData.isString() && newData.val().length <= 200" },
+                "caduca": { ".validate": "newData.isString() && newData.val().length === 10" }
+              }
+            },
+            "cookable": {
+              "$id": {
+                "title": { ".validate": "newData.isString() && newData.val().length <= 200" }
+              }
+            },
             "$otro": { ".validate": false }
           },
-          "notifications": { ".validate": true },
+          "notifications": {
+            "$id": {
+              "title": { ".validate": "newData.isString() && newData.val().length <= 400" },
+              "actor": { ".validate": "newData.isString() && newData.val().length <= 80" }
+            }
+          },
           "categorias": {
             "$producto": {
               ".validate": "$producto.length <= 60 && newData.isString() && newData.val().length <= 40"

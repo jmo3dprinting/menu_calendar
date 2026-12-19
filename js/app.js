@@ -583,6 +583,7 @@
     const nid = uid();
     const notif = {
       ...payload,
+      title: String(payload.title || '').slice(0, 300), // las reglas no aceptan textos muy largos
       actor: cfg.userName || 'Yo',
       actorClientId: MY_CLIENT_ID,
       createdAt: Date.now()
@@ -4682,7 +4683,7 @@
 
   document.getElementById('cookableForm').onsubmit = (e) => {
     e.preventDefault();
-    const title = document.getElementById('cookableInput').value.trim();
+    const title = document.getElementById('cookableInput').value.trim().slice(0, 200);
     if (!title) return;
     const id = uid();
     const item = { title, author: cfg.userName || 'Yo' };
@@ -4944,7 +4945,7 @@
         </div>
         <form id="calAddForm">
           <label>Tarea o recordatorio</label>
-          <input type="text" id="calTaskText" placeholder="Ej. Poner garbanzos en agua" required />
+          <input type="text" id="calTaskText" placeholder="Ej. Poner garbanzos en agua" maxlength="300" required />
           <label>Hora aproximada (opcional)</label>
           <input type="time" id="calTaskTime" />
           <label class="switch-row" id="calTaskAvisarRow" style="display:none; margin-top:10px;">
@@ -5272,7 +5273,7 @@
           </select>
         ` : ''}
         <label>Plato cocinado</label>
-        <input type="text" id="cookedTitle" value="${esc(defaultTitle)}" placeholder="Ej. Lentejas estofadas" required />
+        <input type="text" id="cookedTitle" value="${esc(defaultTitle)}" placeholder="Ej. Lentejas estofadas" maxlength="200" required />
         <div class="row-gap">
           <div style="flex:1;">
             <label>Dónde se guarda</label>
@@ -5340,7 +5341,7 @@
       const id = uid();
       const chosenRec = sel ? sel.value : recipeId;
       const item = {
-        title: document.getElementById('cookedTitle').value.trim(),
+        title: document.getElementById('cookedTitle').value.trim().slice(0, 200),
         recipeId: chosenRec || '',
         location: document.getElementById('cookedLoc').value,
         portions: Number(document.getElementById('cookedPortions').value) || 1,

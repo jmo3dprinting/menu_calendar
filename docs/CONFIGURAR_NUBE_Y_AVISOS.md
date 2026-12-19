@@ -105,6 +105,11 @@ Cambios de diciembre de 2026 que necesitan las reglas nuevas:
 
 Sin las reglas nuevas, esas dos cosas dan el aviso «La nube no aceptó el cambio»; el resto funciona igual.
 
+Cambio del 19 de diciembre de 2026 (issue #77): **límites de tamaño** en el inventario (nombres de hasta 200 letras,
+fecha de caducidad) y en los avisos de la familia. La app ya no manda textos más largos, así que pegar estas reglas
+no cambia nada de lo que se ve: solo impide que alguien llene la base de datos de basura. Mientras no se peguen,
+todo funciona igual que antes.
+
 ### C2. Programa de avisos
 
 El programa de `worker/` se publica solo al fusionar en `main` (no hay que hacer nada). Desde diciembre de 2026
