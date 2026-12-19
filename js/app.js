@@ -2673,7 +2673,12 @@
   }
 
   document.getElementById('btnCalModeDay').onclick = () => navigateState({ calMode: 'day' });
-  document.getElementById('btnCalModeWeek').onclick = () => navigateState({ calMode: 'week' });
+  document.getElementById('btnCalModeWeek').onclick = () => {
+    navigateState({ calMode: 'week' });
+    // Al entrar en Semana se ve el día elegido (hoy si no se ha tocado nada), no siempre el lunes.
+    scrollWeekToDate(state.selectedDate);
+    requestAnimationFrame(() => scrollWeekToDate(state.selectedDate));
+  };
   document.getElementById('btnCalModeMonth').onclick = () => {
     syncOffsetsToSelected();
     navigateState({ calMode: 'month' });
