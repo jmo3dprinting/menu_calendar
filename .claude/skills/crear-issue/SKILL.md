@@ -21,7 +21,7 @@ Ejecuta `gh auth status`. Si `gh` no existe o no hay sesión iniciada, para y ex
 - Si la idea es ambigua, haz **como mucho 3 preguntas** cortas (con opciones cuando se pueda). Si se entiende, no preguntes.
 - Busca duplicados: `gh issue list --state all --search "<palabras clave>" --limit 10`.
   Si hay una parecida, enséñala y pregunta si prefiere comentar en esa en vez de crear otra.
-- Echa un vistazo al código relacionado (`js/app.js`, `index.html`, `css/styles.css`) para poder añadir notas técnicas útiles.
+- Echa un vistazo al código relacionado (`js/app/*.js`, `index.html`, `css/styles.css`) para poder añadir notas técnicas útiles.
 
 ## Paso 2 · Redactar el borrador
 
