@@ -317,6 +317,25 @@
     return { qty: '', unit: '', name: clean };
   }
 
+  // Una lista pegada (de una web, de WhatsApp...) → ingredientes { qty, unit, name }.
+  // Quita viñetas («- », «• », «1. »), entiende «un/una/medio», «200 g de harina» y «sal al gusto».
+  const WORD_QTY = { un: '1', una: '1', uno: '1', medio: '1/2', media: '1/2', dos: '2', tres: '3', cuatro: '4' };
+  function parseIngredientList(text) {
+    return String(text || '').split(/\r?\n/).map(line => {
+      let s = line.replace(/^\s*(?:[-•*·–—▪◦]+|\d+[.)])\s+/, '').replace(/\s+/g, ' ').trim();
+      if (!s || s.length > 200 || /:$/.test(s)) return null; // vacías y títulos («Ingredientes:», «Para la salsa:»)
+      let alGusto = false;
+      if (/\(?\s*al gusto\s*\)?\.?$/i.test(s)) { alGusto = true; s = s.replace(/[,(]?\s*al gusto\s*\)?\.?$/i, '').trim(); }
+      const w = s.match(/^([a-záéíóú]+)\s+(.+)$/i);
+      if (w && WORD_QTY[w[1].toLowerCase()]) s = `${WORD_QTY[w[1].toLowerCase()]} ${w[2]}`;
+      const o = parseIngString(s);
+      o.name = o.name.replace(/^de\s+/i, '').replace(/[.;,]$/, '').trim();
+      if (alGusto) { o.qty = ''; o.unit = 'al gusto'; }
+      else if (!o.qty) o.unit = '';
+      return o.name ? { qty: o.qty, unit: o.unit, name: o.name.slice(0, 120) } : null;
+    }).filter(Boolean);
+  }
+
   function normalizeIng(ing) {
     if (ing && typeof ing === 'object') {
       return {
@@ -1134,6 +1153,8 @@
       clearPending();
       notifMeta = { readIds: {}, alertedIds: {}, dismissedIds: {} };
       saveNotifMeta();
+      shopHist = {};
+      try { localStorage.removeItem(SHOP_HIST_KEY); } catch (e) {}
       renderAll();
     }
     setSyncUI('local', 'Modo local');
@@ -1937,6 +1958,48 @@
     attachSwipeStage(monthWrap, (dir) => shiftMonth(dir), false);
   }
 
+  // ---------------- MOVER COMIDAS Y TAREAS ----------------
+  // Mueve una comida o tarea a otro día o comida del día. Se guarda en la nube de una sola vez
+  // (o se mueve del todo o no se mueve) y, si es una tarea con hora, con su recordatorio nuevo.
+  // Devuelve false si no hay nada que mover.
+  function moveCalendarEntry(fromDate, fromSlot, id, toDate, toSlot) {
+    const entry = data.calendar[fromDate]?.[fromSlot]?.[id];
+    if (!entry || (toDate === fromDate && toSlot === fromSlot)) return false;
+    const isTask = fromSlot === 'tareas';
+
+    data.calendar[toDate] = data.calendar[toDate] || {};
+    data.calendar[toDate][toSlot] = data.calendar[toDate][toSlot] || {};
+    data.calendar[toDate][toSlot][id] = entry;
+    delete data.calendar[fromDate][fromSlot][id];
+
+    // El recordatorio se prepara antes para que viaje dentro del mismo guardado.
+    if (isTask) syncTaskReminder(toDate, id, entry, { skipTaskWrite: true });
+    saveLocal();
+    cloudWrite('', 'PATCH', {
+      [`calendar/${fromDate}/${fromSlot}/${id}`]: null,
+      [`calendar/${toDate}/${toSlot}/${id}`]: entry
+    });
+
+    if (isTask) {
+      emitNotification({
+        kind: 'task_moved', title: entry.text, fromDate, toDate, slot: toSlot,
+        targetAuthor: entry.author || '', targetClientId: entry.authorClientId || ''
+      });
+    } else if (isOtherUsersEntry(entry)) {
+      emitNotification({
+        kind: 'meal_moved', title: entry.title, fromDate, toDate, fromSlot, slot: toSlot,
+        targetAuthor: entry.author || '', targetClientId: entry.authorClientId || ''
+      });
+    }
+    return true;
+  }
+
+  // «vie 18 · Comida»
+  function moveLabel(dateKey, slotKey) {
+    const dayLbl = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric' }).format(parseDateKey(dateKey));
+    return `${dayLbl} · ${SLOTS.find(s => s.key === slotKey)?.label || ''}`;
+  }
+
   // ---------------- DRAG & DROP ----------------
   function attachDragHandlers(containerEl, scrollHostEl = null) {
     containerEl.querySelectorAll('.drag-handle').forEach(handle => {
@@ -2062,50 +2125,9 @@
           const toDate = target.dataset.dropDate;
           const toSlot = target.dataset.dropSlot || fromSlot;
           if ((toSlot === 'tareas') !== isTask) return;
-          if (toDate === fromDate && toSlot === fromSlot) return;
-
-          data.calendar[toDate] = data.calendar[toDate] || {};
-          data.calendar[toDate][toSlot] = data.calendar[toDate][toSlot] || {};
-          data.calendar[toDate][toSlot][id] = entry;
-          delete data.calendar[fromDate][fromSlot][id];
-
-          // El recordatorio se prepara antes para que viaje dentro del mismo guardado.
-          if (isTask) syncTaskReminder(toDate, id, entry, { skipTaskWrite: true });
-          saveLocal();
-          // Quitar del sitio viejo y poner en el nuevo de una sola vez: o se mueve del todo o no se mueve.
-          cloudWrite('', 'PATCH', {
-            [`calendar/${fromDate}/${fromSlot}/${id}`]: null,
-            [`calendar/${toDate}/${toSlot}/${id}`]: entry
-          });
-
-          if (isTask) {
-            emitNotification({
-              kind: 'task_moved',
-              title: entry.text,
-              fromDate,
-              toDate,
-              slot: toSlot,
-              targetAuthor: entry.author || '',
-              targetClientId: entry.authorClientId || ''
-            });
-          } else if (isOtherUsersEntry(entry)) {
-            emitNotification({
-              kind: 'meal_moved',
-              title: entry.title,
-              fromDate,
-              toDate,
-              fromSlot,
-              slot: toSlot,
-              targetAuthor: entry.author || '',
-              targetClientId: entry.authorClientId || ''
-            });
-          }
-
-          const dObj = parseDateKey(toDate);
-          const dayLbl = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric' }).format(dObj);
-          const slotLbl = SLOTS.find(s => s.key === toSlot)?.label || '';
+          if (!moveCalendarEntry(fromDate, fromSlot, id, toDate, toSlot)) return;
           renderCalendar();
-          toast(`Movido a ${dayLbl} · ${slotLbl}`);
+          toast(`Movido a ${moveLabel(toDate, toSlot)}`);
         };
 
         window.addEventListener('touchmove', onTouchMoveBlock, { passive: false });
@@ -2374,9 +2396,23 @@
           <input type="text" id="editTitle" value="${esc(item.title)}" maxlength="200" required />
           <div id="editLinkedWrap"></div>
         `}
+        <div class="row-gap" style="align-items:flex-end;">
+          <div style="flex:1;">
+            <label>📅 Día</label>
+            <input type="date" id="editDate" value="${esc(dateKey)}" required />
+          </div>
+          ${isTask ? '' : `
+            <div style="flex:1;">
+              <label>Comida del día</label>
+              <select id="editSlot">
+                ${SLOTS.filter(s => s.key !== 'tareas').map(s => `<option value="${s.key}" ${s.key === slotKey ? 'selected' : ''}>${s.icon} ${esc(s.label)}</option>`).join('')}
+              </select>
+            </div>`}
+        </div>
         <div style="margin-top:16px;">
           <button type="submit" class="btn btn-primary btn-block">Guardar cambios</button>
         </div>
+        ${isTask ? '' : `<button type="button" class="btn btn-soft btn-block" id="btnEditCooked" style="margin-top:8px;">🍳 Lo he cocinado (guardar en Platos hechos)</button>`}
       </form>
     `, { skipHistory, onRestore: () => openEditEntryModal(dateKey, slotKey, id, true) });
 
@@ -2408,6 +2444,11 @@
         document.getElementById('btnEditSeeRecipe').onclick = () => openRecipeDetail(recipeId);
       };
       renderLinked();
+      // «Lo he cocinado»: pasa el plato a «Platos hechos» (con su receta, para saber qué se gasta de «En casa»).
+      document.getElementById('btnEditCooked').onclick = () => {
+        const title = document.getElementById('editTitle').value.trim() || item.title;
+        openAddCookedModal(title, recipeId);
+      };
     }
 
     document.getElementById('editEntryForm').onsubmit = (e) => {
@@ -2426,6 +2467,8 @@
         if (!title) return;
         changes = { title, recipeId };
       }
+      const newDate = document.getElementById('editDate').value || dateKey;
+      const newSlot = isTask ? slotKey : (document.getElementById('editSlot').value || slotKey);
       const targets = typeof getSerieTargets === 'function' && isTask ? getSerieTargets(dateKey, id, item) : [{ dateKey, id, item }];
       targets.forEach(t => {
         Object.assign(t.item, changes);
@@ -2443,9 +2486,16 @@
           targetClientId: item.authorClientId || ''
         });
       }
+      // Cambio de día o de comida: solo esta (en una serie, las demás se quedan en su día).
+      const moved = moveCalendarEntry(dateKey, slotKey, id, newDate, newSlot);
       closeModal();
+      if (moved) {
+        state.selectedDate = newDate;
+        syncOffsetsToSelected();
+      }
       renderCalendar();
-      toast(targets.length > 1 ? `Cambios guardados en ${targets.length} tareas` : 'Cambios guardados');
+      const saved = targets.length > 1 ? `Cambios guardados en ${targets.length} tareas` : 'Cambios guardados';
+      toast(moved ? `${saved} · movido a ${moveLabel(newDate, newSlot)}` : saved, moved ? 3500 : 2600);
     };
   }
 
@@ -2489,6 +2539,83 @@
     attachDragHandlers(targetEl);
   }
 
+  // Cómo se ve la semana en este móvil: 'lista' (por defecto) o 'columnas'.
+  function weekLayout() {
+    return cfg.weekLayout === 'columnas' ? 'columnas' : 'lista';
+  }
+
+  // Semana en lista: cada día con sus cuatro franjas en filas compactas.
+  function renderWeekList(mon, todayKey) {
+    const listEl = document.getElementById('weekList');
+    listEl.innerHTML = '';
+    const fmtDay = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(mon);
+      d.setDate(mon.getDate() + i);
+      const key = toDateKey(d);
+      const dayObj = data.calendar[key] || {};
+      const rawTitle = fmtDay.format(d);
+      const dayCard = document.createElement('div');
+      dayCard.className = 'card wl-day' + (key === todayKey ? ' today' : '');
+      dayCard.dataset.dayKey = key;
+      dayCard.innerHTML = `
+        <div class="week-day-head">
+          <strong>${key === todayKey ? 'Hoy · ' : ''}${esc(rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1))}</strong>
+          <button class="btn btn-ghost btn-xs" data-open-day>Día</button>
+        </div>`;
+      dayCard.querySelector('[data-open-day]').onclick = () => {
+        state.selectedDate = key;
+        syncOffsetsToSelected();
+        navigateState({ calMode: 'day' });
+      };
+      // Franjas con algo: una fila cada una. Franjas vacías: solo un botón pequeño «+» (también sirve para soltar ahí).
+      const addRow = document.createElement('div');
+      addRow.className = 'wl-add-row';
+      SLOTS.forEach(slot => {
+        const ids = Object.keys(dayObj[slot.key] || {});
+        if (!ids.length) {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = `wl-add-chip week-slot-${slot.key}`;
+          chip.dataset.dropDate = key;
+          chip.dataset.dropSlot = slot.key;
+          chip.setAttribute('aria-label', `Añadir a ${slot.label}`);
+          chip.innerHTML = `<span class="week-slot-top">+ ${slot.icon} ${esc(slot.label.split(' ')[0])}</span>`;
+          chip.onclick = () => openAddCalendarModal(key, slot.key);
+          addRow.appendChild(chip);
+          return;
+        }
+        const row = document.createElement('div');
+        row.className = `wl-slot week-slot-${slot.key}`;
+        row.dataset.dropDate = key;
+        row.dataset.dropSlot = slot.key;
+        row.innerHTML = `
+          <div class="wl-slot-label week-slot-top"><span>${slot.icon}</span><span>${esc(slot.label.split(' ')[0])}</span></div>
+          <div class="wl-entries"></div>
+          <button class="btn btn-xs btn-slot-add" aria-label="Añadir a ${esc(slot.label)}">+</button>`;
+        const entriesEl = row.querySelector('.wl-entries');
+        ids.forEach(id => entriesEl.appendChild(buildEntryRow(key, slot.key, id, dayObj[slot.key][id], true)));
+        row.querySelector('.btn-slot-add').onclick = () => openAddCalendarModal(key, slot.key);
+        dayCard.appendChild(row);
+      });
+      if (addRow.children.length) dayCard.appendChild(addRow);
+      listEl.appendChild(dayCard);
+    }
+    attachDragHandlers(listEl);
+  }
+
+  document.querySelectorAll('[data-week-layout]').forEach(b => {
+    b.onclick = () => {
+      cfg.weekLayout = b.dataset.weekLayout;
+      saveCfg();
+      renderCalendar();
+      if (weekLayout() === 'columnas') {
+        scrollWeekToDate(state.selectedDate);
+        requestAnimationFrame(() => scrollWeekToDate(state.selectedDate));
+      }
+    };
+  });
+
   function adjustWeekGridMinHeight() {
     const wg = document.getElementById('weekGrid');
     if (!wg || state.activeTab !== 'calendar' || state.calMode !== 'week') return;
@@ -2508,7 +2635,15 @@
     sun.setDate(sun.getDate() + 6);
 
     const container = document.getElementById('mainContainer');
-    container.classList.toggle('wide-week', state.activeTab === 'calendar' && state.calMode === 'week');
+    const columns = weekLayout() === 'columnas';
+    container.classList.toggle('wide-week', state.activeTab === 'calendar' && state.calMode === 'week' && columns);
+    // Semana: «Lista» (los 7 días uno debajo de otro) o «Columnas» (un día al lado de otro).
+    document.querySelectorAll('[data-week-layout]').forEach(b => b.classList.toggle('active', b.dataset.weekLayout === weekLayout()));
+    document.getElementById('weekGrid').style.display = columns ? '' : 'none';
+    document.getElementById('weekGridHint').style.display = columns ? '' : 'none';
+    document.getElementById('weekList').style.display = columns ? 'none' : '';
+    if (columns) document.getElementById('weekList').innerHTML = '';
+    else document.getElementById('weekGrid').innerHTML = '';
 
     if (state.calMode === 'month') {
       const monthDate = new Date(today.getFullYear(), today.getMonth() + state.monthOffset, 1);
@@ -2562,6 +2697,9 @@
         (state.selectedDate === todayKey ? 'Hoy · ' : '') + titleStr.charAt(0).toUpperCase() + titleStr.slice(1);
 
       renderDaySlotsInto(document.getElementById('calendarSlots'), state.selectedDate);
+
+    } else if (state.calMode === 'week' && weekLayout() === 'lista') {
+      renderWeekList(mon, todayKey);
 
     } else if (state.calMode === 'week') {
       const weekGrid = document.getElementById('weekGrid');
@@ -2842,15 +2980,15 @@
   document.getElementById('btnCopyWeek').onclick = () => openCopyWeekModal();
   document.getElementById('btnShopFromMenu').onclick = () => openWeekShoppingModal(0);
 
-  document.getElementById('btnShareWeek').onclick = async () => {
-    const mon = getMonday(new Date(), state.weekOffset);
+  // Texto del menú de la semana (formato de WhatsApp: *negrita*, _cursiva_).
+  function weekMenuText(weekOffset, withTasks) {
+    const mon = getMonday(new Date(), weekOffset);
     const fmt = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'short' });
-    let lines = ['🍽️ *MENÚ DE LA SEMANA*', ''];
+    const lines = ['🍽️ *MENÚ DE LA SEMANA*', ''];
     for (let i = 0; i < 7; i++) {
       const d = new Date(mon);
       d.setDate(mon.getDate() + i);
-      const key = toDateKey(d);
-      const dayObj = data.calendar[key] || {};
+      const dayObj = data.calendar[toDateKey(d)] || {};
       const dayStr = fmt.format(d);
       lines.push(`*${dayStr.charAt(0).toUpperCase() + dayStr.slice(1)}*`);
       let any = false;
@@ -2863,16 +3001,67 @@
         }
       });
       if (!any) lines.push('  _(Sin comidas programadas)_');
+      if (withTasks) {
+        Object.values(dayObj.tareas || {}).forEach(t => {
+          if (t && t.text) lines.push(`  ⏰ ${t.time ? t.time + ' · ' : ''}${t.text}`);
+        });
+      }
       lines.push('');
     }
-    const text = lines.join('\n');
-    try {
-      await navigator.clipboard.writeText(text);
-      toast('¡Menú semanal copiado para WhatsApp!');
-    } catch (e) {
-      prompt('Copia el menú semanal:', text);
-    }
-  };
+    return lines.join('\n').trim();
+  }
+
+  // Compartir el menú: abre el menú de compartir del móvil (WhatsApp, Telegram...) o, si no se puede, lo copia.
+  function openShareWeekModal(skipHistory = false) {
+    const weekOffset = state.weekOffset;
+    const hasTasks = weekRange(weekOffset).some(k => Object.keys(data.calendar[k]?.tareas || {}).length);
+    const canShare = typeof navigator.share === 'function';
+    openModal(`
+      <div class="modal-head">
+        <h2>📲 Compartir menú</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      ${hasTasks ? `
+        <label class="switch-row" style="margin-top:0;">
+          <span style="font-size:0.9rem;">⏰ Incluir las tareas</span>
+          <input type="checkbox" id="shareWithTasks" />
+        </label>` : ''}
+      <pre id="shareWeekPreview" class="share-preview"></pre>
+      <div class="row-gap" style="margin-top:12px;">
+        <button type="button" class="btn btn-ghost" id="btnShareWeekCopy" style="flex:1;">📋 Copiar</button>
+        ${canShare ? '<button type="button" class="btn btn-primary" id="btnShareWeekGo" style="flex:1.4;">📲 Compartir</button>' : ''}
+      </div>
+    `, { skipHistory, onRestore: () => openShareWeekModal(true) });
+
+    const withTasksEl = document.getElementById('shareWithTasks');
+    const text = () => weekMenuText(weekOffset, Boolean(withTasksEl && withTasksEl.checked));
+    const preview = document.getElementById('shareWeekPreview');
+    const refresh = () => { preview.textContent = text(); };
+    refresh();
+    if (withTasksEl) withTasksEl.onchange = refresh;
+
+    document.getElementById('btnShareWeekCopy').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(text());
+        closeModal();
+        toast('📋 Menú copiado: pégalo en WhatsApp');
+      } catch (e) {
+        prompt('Copia el menú semanal:', text());
+      }
+    };
+    const goBtn = document.getElementById('btnShareWeekGo');
+    if (goBtn) goBtn.onclick = async () => {
+      try {
+        await navigator.share({ title: 'Menú de la semana', text: text() });
+        closeModal();
+      } catch (e) {
+        // Si se cancela el menú de compartir no pasa nada; si falla, se ofrece copiar.
+        if (e && e.name !== 'AbortError') toast('No se pudo compartir. Usa «Copiar».');
+      }
+    };
+  }
+
+  document.getElementById('btnShareWeek').onclick = () => openShareWeekModal();
 
   // ---------------- UNDO POPUP ----------------
   function hideUndoPopup() {
@@ -2991,6 +3180,56 @@
     wrap.style.marginBottom = '';
   }
 
+  // Secciones en el orden de vuestro súper (se guarda en este móvil; por defecto, el de siempre).
+  function orderedAisles() {
+    const order = Array.isArray(cfg.aisleOrder) ? cfg.aisleOrder : [];
+    const pos = (a) => { const i = order.indexOf(a.name); return i < 0 ? order.length + SHOP_AISLES.indexOf(a) : i; };
+    return [...SHOP_AISLES].sort((a, b) => pos(a) - pos(b));
+  }
+
+  function openAisleOrderModal(skipHistory = false) {
+    const aisles = orderedAisles();
+    openModal(`
+      <div class="modal-head">
+        <h2>↕️ Orden de las secciones</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <p class="settings-hint" style="margin-top:0;">Ponlas en el orden en que recorres tu súper. Se guarda en este móvil.</p>
+      <div class="aisle-order-list">
+        ${aisles.map((a, i) => `
+          <div class="aisle-order-row" style="--aisle-color:${a.color};">
+            <span class="aisle-order-name">${esc(a.name)}</span>
+            <button type="button" class="btn btn-ghost btn-xs" data-move="${i}" data-dir="-1" aria-label="Subir ${esc(a.name)}" ${i === 0 ? 'disabled' : ''}>▲</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-move="${i}" data-dir="1" aria-label="Bajar ${esc(a.name)}" ${i === aisles.length - 1 ? 'disabled' : ''}>▼</button>
+          </div>`).join('')}
+      </div>
+      <div class="row-gap" style="margin-top:12px;">
+        <button type="button" class="btn btn-ghost" id="btnAisleReset" style="flex:1;">Orden de siempre</button>
+        <button type="button" class="btn btn-primary" id="btnAisleDone" style="flex:1;">Listo</button>
+      </div>
+    `, { skipHistory, onRestore: () => openAisleOrderModal(true) });
+
+    sheet.querySelectorAll('[data-move]').forEach(b => {
+      b.onclick = () => {
+        const i = Number(b.dataset.move), j = i + Number(b.dataset.dir);
+        const names = aisles.map(a => a.name);
+        [names[i], names[j]] = [names[j], names[i]];
+        cfg.aisleOrder = names;
+        saveCfg();
+        renderShopping();
+        openAisleOrderModal(true);
+      };
+    });
+    document.getElementById('btnAisleReset').onclick = () => {
+      delete cfg.aisleOrder;
+      saveCfg();
+      renderShopping();
+      openAisleOrderModal(true);
+    };
+    document.getElementById('btnAisleDone').onclick = closeModal;
+  }
+  document.getElementById('btnAisleOrder').onclick = () => openAisleOrderModal();
+
   function renderShopping() {
     const items = Object.entries(data.shopping || {});
     const pending = items.filter(([, v]) => !v.done);
@@ -3008,7 +3247,7 @@
       pendingEl.innerHTML = '<div class="empty-msg">¡Lista vacía! No hace falta comprar nada.</div>';
     } else {
       const groupsMap = new Map();
-      SHOP_AISLES.forEach(a => groupsMap.set(a.name, []));
+      orderedAisles().forEach(a => groupsMap.set(a.name, []));
 
       pending.forEach(([id, item]) => {
         const catName = item.cat || '📦 Otros';
@@ -3279,9 +3518,73 @@
     }
   }
 
+  // ---- Sugerencias al escribir: lo que soléis comprar ----
+  // Historial de este móvil (lo añadido a la compra, cuántas veces) + productos de la casa
+  // («En casa», ingredientes de las recetas, lo que hay en la lista).
+  const SHOP_HIST_KEY = 'nuestra_cocina_shop_hist_v1';
+  let shopHist = (() => {
+    try { const v = JSON.parse(localStorage.getItem(SHOP_HIST_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; }
+    catch (e) { return {}; }
+  })();
+
+  function recordShopHistory(text) {
+    const key = norm(text);
+    if (!key) return;
+    const h = shopHist[key] || { text, n: 0 };
+    h.text = text;
+    h.n += 1;
+    h.last = Date.now();
+    shopHist[key] = h;
+    // Como mucho 300 productos: se olvidan los menos usados.
+    const keys = Object.keys(shopHist);
+    if (keys.length > 300) {
+      keys.sort((a, b) => (shopHist[a].n - shopHist[b].n) || ((shopHist[a].last || 0) - (shopHist[b].last || 0)))
+        .slice(0, keys.length - 300).forEach(k => delete shopHist[k]);
+    }
+    try { localStorage.setItem(SHOP_HIST_KEY, JSON.stringify(shopHist)); } catch (e) {}
+  }
+
+  function shopSuggestions(query) {
+    const q = norm(query);
+    if (!q) return [];
+    const cands = new Map(); // nombre normalizado → { text, score }
+    const add = (text, score) => {
+      const t = String(text || '').trim();
+      const k = norm(t);
+      if (!k || k === q || !k.includes(q)) return;
+      const bonus = k.startsWith(q) ? 50 : 0;
+      const cur = cands.get(k);
+      if (!cur || cur.score < score + bonus) cands.set(k, { text: t, score: score + bonus });
+    };
+    Object.values(shopHist).forEach(h => add(h.text, 100 + h.n * 10));
+    Object.values(data.shopping || {}).forEach(s => s && s.done && add(s.text, 40));
+    Object.values(data.inventory.pantry || {}).forEach(p => p && add(p.name, 20));
+    Object.values(data.recipes || {}).forEach(r => (r.ingredients || []).forEach(i => add(getIngName(i), 10)));
+    return [...cands.values()]
+      .filter(c => !findPendingShop(c.text))
+      .sort((a, b) => b.score - a.score || a.text.localeCompare(b.text))
+      .slice(0, 6);
+  }
+
+  const shopSuggestEl = document.getElementById('shopSuggest');
+  function renderShopSuggestions() {
+    const list = shopSuggestions(shopInputEl.value);
+    shopSuggestEl.hidden = !list.length;
+    shopSuggestEl.innerHTML = list.map((c, i) => `<button type="button" role="option" data-sug="${i}">${esc(c.text)}</button>`).join('');
+    shopSuggestEl.querySelectorAll('[data-sug]').forEach(b => {
+      b.onclick = () => {
+        shopInputEl.value = list[Number(b.dataset.sug)].text;
+        shopInputEl.dispatchEvent(new Event('input'));
+        shopSuggestEl.hidden = true;
+        document.getElementById('shopQty').focus();
+      };
+    });
+  }
+
   shopInputEl.addEventListener('input', () => {
     const val = shopInputEl.value.trim();
     updateShopDupHint();
+    renderShopSuggestions();
     if (!val) {
       shopCatManualOverride = false;
       autoCatBadgeEl.classList.remove('visible');
@@ -3318,6 +3621,7 @@
     shopCatManualOverride = false;
     autoCatBadgeEl.classList.remove('visible');
     updateShopDupHint();
+    shopSuggestEl.hidden = true;
     renderShopping();
   };
 
@@ -3628,6 +3932,45 @@
 
   // Añade a la compra sin repetir. Si ya está pendiente, solo suma la cantidad nueva (si la hay).
   // Devuelve { status: 'added' | 'updated' | 'dup', id, item }. No llama a saveLocal ni pinta.
+  // ---- Sumar cantidades: «1 kg» + «500 g» = «1,5 kg»; «2 latas» + «1 lata» = «3 latas» ----
+  // Lo que no se puede sumar (2 latas + 300 g, «un poco») se junta con «+».
+  const QTY_MASS = { g: 1, gr: 1, grs: 1, gramo: 1, gramos: 1, kg: 1000, kilo: 1000, kilos: 1000 };
+  const QTY_VOL = { ml: 1, cl: 10, l: 1000, litro: 1000, litros: 1000 };
+  const QTY_COUNT = new Set(['', 'ud', 'uds', 'u', 'unidad', 'unidades']);
+
+  function parseQtyPart(text) {
+    const m = String(text || '').trim().match(/^(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:[.,]\d+)?)\s*([a-záéíóúñ]*)\.?$/i);
+    if (!m) return null;
+    const n = parseQty(m[1]);
+    if (n === null) return null;
+    const word = m[2].toLowerCase();
+    if (QTY_MASS[word]) return { family: 'masa', n: n * QTY_MASS[word] };
+    if (QTY_VOL[word]) return { family: 'volumen', n: n * QTY_VOL[word] };
+    if (QTY_COUNT.has(word)) return { family: 'ud', n };
+    return { family: 'palabra:' + stemEs(norm(word)), n, word: m[2] };
+  }
+
+  function sumQtyTexts(a, b) {
+    const totals = new Map(); // familia → { n, word }
+    const loose = [];         // trozos que no se pueden sumar
+    [a, b].join(' + ').split('+').map(s => s.trim()).filter(Boolean).forEach(part => {
+      const p = parseQtyPart(part);
+      if (!p) { if (!loose.includes(part)) loose.push(part); return; }
+      const cur = totals.get(p.family);
+      if (cur) {
+        cur.n += p.n;
+        if ((p.word || '').length > cur.word.length) cur.word = p.word; // «latas» mejor que «lata»
+      } else totals.set(p.family, { n: p.n, word: p.word || '' });
+    });
+    const parts = [...totals.entries()].map(([family, t]) => {
+      if (family === 'masa') return t.n >= 1000 ? `${formatQty(t.n / 1000)} kg` : `${formatQty(t.n)} g`;
+      if (family === 'volumen') return t.n >= 1000 ? `${formatQty(t.n / 1000)} l` : `${formatQty(t.n)} ml`;
+      if (family === 'ud') return formatQty(t.n);
+      return `${formatQty(t.n)} ${t.word}`;
+    });
+    return [...parts, ...loose].join(' + ');
+  }
+
   function addShoppingItem(text, qty = '', cat = '') {
     const name = String(text || '').trim().slice(0, 200);
     qty = String(qty || '').trim();
@@ -3635,7 +3978,7 @@
     if (dup) {
       const [sid, s] = dup;
       if (qty && qty !== s.qty) {
-        s.qty = (s.qty ? `${s.qty} + ${qty}` : qty).slice(0, 60);
+        s.qty = sumQtyTexts(s.qty, qty).slice(0, 60);
         cloudWrite(`shopping/${sid}`, 'PATCH', { qty: s.qty });
         return { status: 'updated', id: sid, item: s };
       }
@@ -3643,6 +3986,7 @@
     }
     const id = uid();
     const item = { text: name, qty: qty.slice(0, 60), cat: cat || guessShopCat(name), done: false, author: cfg.userName || 'Yo' };
+    recordShopHistory(name);
     data.shopping[id] = item;
     cloudWrite(`shopping/${id}`, 'PUT', item);
     return { status: 'added', id, item };
@@ -3746,23 +4090,55 @@
     toast(`🥦 ${name} en ${placeInfo(pantryPlace(data.inventory.pantry[newId])).label.toLowerCase()}`);
   }
 
+  // ---- Caducidad (opcional) de lo que hay en casa: p.caduca = 'AAAA-MM-DD' ----
+  const EXPIRY_SOON_DAYS = 3;
+  function daysUntil(dateKey) {
+    const d = daysSince(dateKey);
+    return d === null ? null : -d;
+  }
+  // '' | 'pronto' (hoy o en los próximos días) | 'caducado'
+  function expiryLevel(p) {
+    const left = p && p.caduca ? daysUntil(p.caduca) : null;
+    if (left === null) return '';
+    if (left < 0) return 'caducado';
+    if (left <= EXPIRY_SOON_DAYS) return 'pronto';
+    return '';
+  }
+  function expiryText(p) {
+    const left = p && p.caduca ? daysUntil(p.caduca) : null;
+    if (left === null) return '';
+    if (left < 0) return left === -1 ? 'caducó ayer' : `caducado hace ${-left} días`;
+    if (left === 0) return 'caduca hoy';
+    if (left === 1) return 'caduca mañana';
+    if (left <= EXPIRY_SOON_DAYS) return `caduca en ${left} días`;
+    return `cad. ${new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' }).format(parseDateKey(p.caduca))}`;
+  }
+  // Para ordenar: lo caducado y lo que caduca antes, arriba.
+  function expirySortKey(p) {
+    const left = p && p.caduca ? daysUntil(p.caduca) : null;
+    return left === null ? 9999 : left;
+  }
+
   function renderPantryList(entries) {
-    const counts = { todo: entries.length, poco: 0 };
+    const counts = { todo: entries.length, poco: 0, caduca: 0 };
     PANTRY_PLACES.forEach(pl => { counts[pl.key] = 0; });
     entries.forEach(([, p]) => {
       counts[pantryPlace(p)]++;
       if (p.nivel === 'poco') counts.poco++;
+      if (expiryLevel(p)) counts.caduca++;
     });
     if (pantryFilter === 'poco' && !counts.poco) pantryFilter = 'todo';
+    if (pantryFilter === 'caduca' && !counts.caduca) pantryFilter = 'todo';
 
     const filterEl = document.getElementById('pantryFilter');
     const filters = [
       { key: 'todo', label: 'Todo', icon: '🏠' },
       ...PANTRY_PLACES,
-      ...(counts.poco ? [{ key: 'poco', label: 'Poco', icon: '⚠️' }] : [])
+      ...(counts.poco ? [{ key: 'poco', label: 'Poco', icon: '⚠️' }] : []),
+      ...(counts.caduca ? [{ key: 'caduca', label: 'Caduca', icon: '⏳' }] : [])
     ];
     filterEl.innerHTML = filters.map(f => `
-      <button type="button" role="tab" class="pantry-place ${pantryFilter === f.key ? 'active' : ''} ${f.key === 'poco' ? 'is-low' : ''}" data-pantry-filter="${f.key}" aria-selected="${pantryFilter === f.key}">
+      <button type="button" role="tab" class="pantry-place ${pantryFilter === f.key ? 'active' : ''} ${f.key === 'poco' || f.key === 'caduca' ? 'is-low' : ''}" data-pantry-filter="${f.key}" aria-selected="${pantryFilter === f.key}">
         <span class="pp-icon">${f.icon}</span><span class="pp-label">${esc(f.label)}</span><span class="pp-count">${counts[f.key] || 0}</span>
       </button>`).join('');
     filterEl.querySelectorAll('[data-pantry-filter]').forEach(b => {
@@ -3780,7 +4156,10 @@
     const listEl = document.getElementById('pantryList');
     listEl.innerHTML = '';
     const shown = entries.filter(([, p]) =>
-      pantryFilter === 'todo' ? true : pantryFilter === 'poco' ? p.nivel === 'poco' : pantryPlace(p) === pantryFilter);
+      pantryFilter === 'todo' ? true
+        : pantryFilter === 'poco' ? p.nivel === 'poco'
+          : pantryFilter === 'caduca' ? Boolean(expiryLevel(p))
+            : pantryPlace(p) === pantryFilter);
     if (!shown.length) {
       listEl.innerHTML = `<div class="empty-msg">${entries.length
         ? 'Aquí no hay nada guardado.'
@@ -3789,8 +4168,12 @@
     }
 
     SHOP_AISLES.forEach(aisle => {
+      // Primero lo que caduca pronto (o ya caducó), luego lo que queda poco, luego por nombre.
       const items = shown.filter(([, p]) => pantryCat(p) === aisle.name)
-        .sort((a, b) => (a[1].nivel === 'poco' ? 0 : 1) - (b[1].nivel === 'poco' ? 0 : 1) || a[1].name.localeCompare(b[1].name));
+        .sort((a, b) => (expiryLevel(a[1]) ? 0 : 1) - (expiryLevel(b[1]) ? 0 : 1)
+          || expirySortKey(a[1]) - expirySortKey(b[1])
+          || (a[1].nivel === 'poco' ? 0 : 1) - (b[1].nivel === 'poco' ? 0 : 1)
+          || String(a[1].name || '').localeCompare(String(b[1].name || '')));
       if (!items.length) return;
       const group = document.createElement('div');
       group.className = 'aisle-group';
@@ -3808,13 +4191,14 @@
     const pl = placeInfo(pantryPlace(p));
     const days = p.addedAt ? daysSince(toDateKey(new Date(p.addedAt))) : null;
     const row = document.createElement('div');
-    row.className = 'pantry-item' + (low ? ' is-low' : '');
+    row.className = 'pantry-item' + (low ? ' is-low' : '') + (expiryLevel(p) === 'caducado' ? ' is-caducado' : '');
     row.innerHTML = `
       <div class="entry-main" role="button" tabindex="0" title="Editar">
         <div class="entry-title">${esc(p.name)}</div>
         <div class="entry-meta">
-          ${pantryFilter === 'todo' || pantryFilter === 'poco' ? `<span>${pl.icon} ${esc(pl.label)}</span>` : ''}
-          ${days !== null ? `<span>${esc(ageText(days))}</span>` : ''}
+          ${PANTRY_PLACES.some(x => x.key === pantryFilter) ? '' : `<span>${pl.icon} ${esc(pl.label)}</span>`}
+          ${days !== null && !p.caduca ? `<span>${esc(ageText(days))}</span>` : ''}
+          ${p.caduca ? `<span class="pantry-expiry ${expiryLevel(p) ? 'is-' + expiryLevel(p) : ''}">⏳ ${esc(expiryText(p))}</span>` : ''}
           ${low ? '<span class="pantry-low-badge">⚠️ Queda poco</span>' : ''}
         </div>
       </div>
@@ -3969,6 +4353,11 @@
           <button type="button" class="seg-btn ${p.nivel === 'poco' ? '' : 'active'}" data-level="">👍 Hay</button>
           <button type="button" class="seg-btn ${p.nivel === 'poco' ? 'active' : ''}" data-level="poco">🤏 Queda poco</button>
         </div>
+        <label>⏳ Caduca el (opcional)</label>
+        <div class="row-gap">
+          <input type="date" id="pantryEditCaduca" value="${esc(p.caduca || '')}" style="flex:1;" />
+          <button type="button" class="btn btn-ghost btn-xs" id="btnPantryNoCaduca">Quitar</button>
+        </div>
         <p class="settings-hint">${p.addedAt ? `En casa desde ${esc(ageText(daysSince(toDateKey(new Date(p.addedAt)))))}` : ''}${p.author ? ` · lo apuntó ${esc(p.author)}` : ''}</p>
         <div class="row-gap" style="margin-top:14px;">
           <button type="button" class="btn btn-ghost" id="btnPantryOut">🚫 Se acabó</button>
@@ -3986,15 +4375,18 @@
       b.onclick = () => { level = b.dataset.level; sheet.querySelectorAll('#pantryEditLevel .seg-btn').forEach(x => x.classList.toggle('active', x === b)); };
     });
     document.getElementById('btnPantryOut').onclick = () => { closeModal(); markPantryOut(id); };
+    document.getElementById('btnPantryNoCaduca').onclick = () => { document.getElementById('pantryEditCaduca').value = ''; };
     document.getElementById('pantryEditForm').onsubmit = (e) => {
       e.preventDefault();
       const name = document.getElementById('pantryEditName').value.trim();
       if (!name) return;
       const newCat = document.getElementById('pantryEditCat').value;
       const becameLow = level === 'poco' && p.nivel !== 'poco';
-      const changes = { name, cat: newCat, lugar: place, nivel: level || null };
+      const caduca = /^\d{4}-\d{2}-\d{2}$/.test(document.getElementById('pantryEditCaduca').value) ? document.getElementById('pantryEditCaduca').value : null;
+      const changes = { name, cat: newCat, lugar: place, nivel: level || null, caduca };
       Object.assign(p, changes);
       if (!p.nivel) delete p.nivel;
+      if (!p.caduca) delete p.caduca;
       cloudWrite(`inventory/pantry/${id}`, 'PATCH', changes);
       if (newCat !== cat) learnShopCat(name, newCat);
       saveLocal();
@@ -4192,6 +4584,7 @@
   function closeModalUIOnly() {
     overlay.classList.remove('open');
     sheet.innerHTML = '';
+    if (sheet.classList.contains('cook-sheet')) { sheet.classList.remove('cook-sheet'); setCookWakeLock(false); }
     currentModalDepth = 0;
     currentModalRestore = null;
     modalRestoreStack = [];
@@ -4216,6 +4609,8 @@
       currentModalRestore = onRestore;
     }
 
+    // El modo cocina usa la ventana a pantalla completa; cualquier otra ventana vuelve a la normal.
+    if (sheet.classList.contains('cook-sheet')) { sheet.classList.remove('cook-sheet'); setCookWakeLock(false); }
     sheet.innerHTML = html;
     overlay.classList.add('open');
     const closeBtn = sheet.querySelector('[data-close-modal]');
@@ -4722,6 +5117,7 @@
       ` : ''}
       <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
         <button class="btn btn-primary btn-block" id="btnScheduleRec">📅 Programar en calendario</button>
+        ${(r.ingredients && r.ingredients.length) || r.steps ? `<button class="btn btn-soft btn-block" id="btnCookMode">👩‍🍳 Modo cocina</button>` : ''}
         ${(r.ingredients && r.ingredients.length) ? `<button class="btn btn-soft btn-block" id="btnSendIngShop">🛒 Enviar ingredientes a la compra</button>` : ''}
       </div>
       <div class="row-gap" style="justify-content:space-between; flex-wrap:wrap;">
@@ -4755,6 +5151,8 @@
     if (more) more.onclick = () => { amount = base ? Math.min(40, amount + 1) : Math.min(10, amount + 0.5); refreshServings(); };
 
     document.getElementById('btnScheduleRec').onclick = () => openQuickScheduleModal(r.title, id);
+    const btnCook = document.getElementById('btnCookMode');
+    if (btnCook) btnCook.onclick = () => openCookMode(id, factor());
     const btnSend = document.getElementById('btnSendIngShop');
     if (btnSend) btnSend.onclick = () => openSendIngredientsModal(id, false, factor());
     document.getElementById('btnEditRec').onclick = () => openRecipeForm(id);
@@ -4799,6 +5197,91 @@
         renderInventory();
       }, 8);
     };
+  }
+
+  // ---- Modo cocina: pantalla completa, un paso cada vez en letra grande y la pantalla sin apagarse ----
+  // Los pasos salen de la preparación: una línea por paso (si es un solo párrafo, se parte por frases).
+  function recipeSteps(r) {
+    const lines = String(r.steps || '').split(/\r?\n/).map(s => s.replace(/^\s*(?:paso\s*)?\d+\s*[.)º:-]\s*/i, '').trim()).filter(Boolean);
+    if (lines.length === 1 && lines[0].length > 160) {
+      return lines[0].split(/(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÑ¡¿])/).map(s => s.trim()).filter(Boolean);
+    }
+    return lines;
+  }
+
+  let cookWakeLock = null;
+  async function setCookWakeLock(on) {
+    if (!('wakeLock' in navigator)) return;
+    try {
+      if (on && !cookWakeLock) {
+        cookWakeLock = await navigator.wakeLock.request('screen');
+        cookWakeLock.addEventListener('release', () => { cookWakeLock = null; });
+      } else if (!on && cookWakeLock) {
+        const s = cookWakeLock;
+        cookWakeLock = null;
+        await s.release();
+      }
+    } catch (e) { cookWakeLock = null; }
+  }
+  // Al volver a la app con el modo cocina abierto, se vuelve a pedir que la pantalla no se apague.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && sheet.classList.contains('cook-sheet')) setCookWakeLock(true);
+  });
+
+  function openCookMode(recipeId, factor = 1, step = 0, skipHistory = false) {
+    const r = data.recipes[recipeId];
+    if (!r) return;
+    const steps = recipeSteps(r);
+    const ings = (r.ingredients || []).map(i => formatIng(scaleIng(i, factor))).filter(Boolean);
+    // Pantalla 0 = ingredientes; 1..N = pasos.
+    const total = steps.length;
+    let page = Math.max(0, Math.min(step, total));
+    const checked = new Set();
+
+    openModal(`
+      <div class="cook-head">
+        <div class="cook-title">👩‍🍳 ${esc(r.title)}</div>
+        <button class="close-x" data-close-modal aria-label="Salir del modo cocina">✕</button>
+      </div>
+      <div class="cook-progress" id="cookProgress"></div>
+      <div class="cook-body" id="cookBody"></div>
+      <div class="cook-nav">
+        <button type="button" class="btn btn-ghost" id="btnCookPrev">◀ Anterior</button>
+        <button type="button" class="btn btn-primary" id="btnCookNext">Siguiente ▶</button>
+      </div>
+    `, { skipHistory, onRestore: () => openCookMode(recipeId, factor, page, true) });
+    sheet.classList.add('cook-sheet');
+    setCookWakeLock(true);
+
+    const body = document.getElementById('cookBody');
+    const progress = document.getElementById('cookProgress');
+    const prev = document.getElementById('btnCookPrev');
+    const next = document.getElementById('btnCookNext');
+    const render = () => {
+      if (page === 0) {
+        progress.textContent = total ? `Ingredientes · luego ${total} paso${total === 1 ? '' : 's'}` : 'Ingredientes';
+        body.innerHTML = ings.length
+          ? `<ul class="cook-ings">${ings.map((t, i) => `
+              <li><label><input type="checkbox" class="check-box" data-ing="${i}" ${checked.has(i) ? 'checked' : ''} /> <span>${esc(t)}</span></label></li>`).join('')}</ul>
+             <p class="settings-hint">Marca lo que ya tienes preparado.</p>`
+          : '<p class="cook-step">Esta receta no tiene ingredientes apuntados.</p>';
+        body.querySelectorAll('[data-ing]').forEach(cb => {
+          cb.onchange = () => { const i = Number(cb.dataset.ing); if (cb.checked) checked.add(i); else checked.delete(i); };
+        });
+      } else {
+        progress.textContent = `Paso ${page} de ${total}`;
+        body.innerHTML = `<p class="cook-step">${esc(steps[page - 1])}</p>`;
+      }
+      prev.disabled = page === 0;
+      next.textContent = page >= total ? '✓ Terminar' : (page === 0 ? 'Empezar ▶' : 'Siguiente ▶');
+    };
+    prev.onclick = () => { if (page > 0) { page--; render(); } };
+    next.onclick = () => {
+      if (page >= total) { closeModal(); toast('👩‍🍳 ¡Que aproveche!'); return; }
+      page++;
+      render();
+    };
+    render();
   }
 
   function openSendIngredientsModal(recipeId, skipHistory = false, factor = 1) {
@@ -5049,6 +5532,15 @@
           <input type="text" id="newIngName" placeholder="Ingrediente..." />
           <button type="button" class="btn btn-soft btn-sm" id="btnAddIng">+ Añadir</button>
         </div>
+        <button type="button" class="btn btn-ghost btn-sm btn-block" id="btnPasteIngs" style="margin-top:8px;">📋 Pegar lista de ingredientes</button>
+        <div id="pasteIngsBox" class="paste-ings-box" hidden>
+          <textarea id="pasteIngsText" rows="5" placeholder="Pega aquí la lista, un ingrediente por línea:&#10;200 g de harina&#10;2 huevos&#10;1 cucharadita de sal"></textarea>
+          <div id="pasteIngsPreview" class="paste-ings-preview"></div>
+          <div class="row-gap" style="margin-top:8px;">
+            <button type="button" class="btn btn-ghost btn-sm" id="btnPasteIngsCancel" style="flex:1;">Cancelar</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnPasteIngsAdd" style="flex:1.4;" disabled>Añadir</button>
+          </div>
+        </div>
 
         <label>Proceso / Preparación</label>
         <textarea id="recSteps" rows="5" placeholder="1. Sofríe la verdura...&#10;2. Añade el caldo...">${esc(r.steps || '')}</textarea>
@@ -5177,6 +5669,36 @@
     }
 
     document.getElementById('btnAddIng').onclick = addIngredientFromBar;
+
+    // «Pegar lista de ingredientes»: un ingrediente por línea; se ve cómo queda antes de añadir.
+    const pasteBox = document.getElementById('pasteIngsBox');
+    const pasteText = document.getElementById('pasteIngsText');
+    const pastePreview = document.getElementById('pasteIngsPreview');
+    const pasteAdd = document.getElementById('btnPasteIngsAdd');
+    const pastedIngs = () => parseIngredientList(pasteText.value);
+    const refreshPaste = () => {
+      const ings = pastedIngs();
+      pasteAdd.disabled = !ings.length;
+      pasteAdd.textContent = ings.length ? `Añadir ${ings.length} ingrediente${ings.length === 1 ? '' : 's'}` : 'Añadir';
+      pastePreview.innerHTML = ings.map(i => `
+        <div class="paste-ing-row"><span class="paste-ing-qty">${esc([i.qty, i.unit].filter(Boolean).join(' ') || '—')}</span><span>${esc(i.name)}</span></div>`).join('');
+    };
+    document.getElementById('btnPasteIngs').onclick = () => {
+      pasteBox.hidden = !pasteBox.hidden;
+      if (!pasteBox.hidden) pasteText.focus();
+    };
+    pasteText.oninput = refreshPaste;
+    document.getElementById('btnPasteIngsCancel').onclick = () => { pasteText.value = ''; refreshPaste(); pasteBox.hidden = true; };
+    pasteAdd.onclick = () => {
+      const ings = pastedIngs();
+      if (!ings.length) return;
+      draftIngredients.push(...ings);
+      renderIngBuilder();
+      pasteText.value = '';
+      refreshPaste();
+      pasteBox.hidden = true;
+      toast(`📋 ${ings.length} ingrediente${ings.length === 1 ? '' : 's'} añadido${ings.length === 1 ? '' : 's'}: revísalos en la lista`);
+    };
     nameEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -5631,7 +6153,7 @@
       return false;
     }
     // 5) Lo guardado en este móvil.
-    [LOCAL_KEY, CFG_KEY, NOTIF_META_KEY, PENDING_KEY].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+    [LOCAL_KEY, CFG_KEY, NOTIF_META_KEY, PENDING_KEY, SHOP_HIST_KEY].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
     closeModal();
     alert('Tu cuenta y tus datos se han borrado. ¡Gracias por usar Nuestra Cocina!');
     location.replace(location.pathname);

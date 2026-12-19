@@ -112,12 +112,17 @@
       </div>
       <div class="cal-swipe-content">
         <div class="week-actions">
-          <button class="btn btn-soft btn-sm" id="btnShareWeek">📲 Copiar menú</button>
+          <button class="btn btn-soft btn-sm" id="btnShareWeek">📲 Compartir menú</button>
           <button class="btn btn-soft btn-sm" id="btnWeekShop">🛒 Compra del menú</button>
           <button class="btn btn-soft btn-sm" id="btnCopyWeek">📋 Repetir semana</button>
         </div>
-        <div style="font-size:0.73rem; color:var(--muted); margin-bottom:10px;">Tira desde Lunes ◀ o Domingo ▶ para cambiar semana</div>
+        <div class="seg-toggle" id="weekLayoutToggle" role="group" aria-label="Cómo ver la semana" style="grid-template-columns:1fr 1fr; margin-bottom:8px;">
+          <button type="button" class="seg-btn" data-week-layout="lista">☰ Lista</button>
+          <button type="button" class="seg-btn" data-week-layout="columnas">▦ Columnas</button>
+        </div>
+        <div id="weekGridHint" style="font-size:0.73rem; color:var(--muted); margin-bottom:10px;">Tira desde Lunes ◀ o Domingo ▶ para cambiar semana</div>
         <div class="week-grid" id="weekGrid"></div>
+        <div class="week-list" id="weekList"></div>
       </div>
     </div>
 
@@ -164,6 +169,7 @@
           <input type="text" id="shopInput" placeholder="¿Qué hace falta comprar?" autocomplete="off" required />
           <input type="text" id="shopQty" placeholder="Cant." />
         </div>
+        <div class="shop-suggest" id="shopSuggest" role="listbox" aria-label="Sugerencias" hidden></div>
         <div class="shop-cat-row">
           <div class="shop-cat-wrap">
             <select id="shopCat">
@@ -193,7 +199,10 @@
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
         <strong>Pendiente por pasillos</strong>
-        <span id="pendingCount" style="font-size:0.8rem; color:var(--muted);">0 artículos</span>
+        <div class="row-gap" style="gap:6px;">
+          <span id="pendingCount" style="font-size:0.8rem; color:var(--muted);">0 artículos</span>
+          <button type="button" class="btn btn-ghost btn-xs" id="btnAisleOrder" title="Ordenar secciones como en tu súper">↕️ Ordenar</button>
+        </div>
       </div>
       <div id="shopPendingList"></div>
     </div>

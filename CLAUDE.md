@@ -35,7 +35,7 @@ No hay compilación ni `npm`: son archivos estáticos que el navegador abre tal 
 | `js/firebase-config.js` | Datos de conexión de Firebase, clave pública de avisos y dirección del programa de avisos (no son secretos). |
 | `database.rules.json` | Reglas de seguridad de Firebase (se copian a mano en la consola). |
 | `worker/` | Programa de Cloudflare que envía avisos y recordatorios. |
-| `sw.js` | Service worker: guarda la app en el móvil (abre sin internet; con internet usa siempre lo último publicado) y gestiona los avisos. |
+| `sw.js` | Service worker: guarda la app en el móvil (abre sin internet; con internet usa siempre lo último publicado; con mala cobertura no espera más de 1,5 s y se actualiza por detrás) y gestiona los avisos. |
 | `manifest.webmanifest` | Datos para instalar la app (nombre, colores, iconos). Necesario para Play Store. |
 | `icons/` | Iconos de la app. `icon.svg` es el original; los PNG se generan a partir de él. |
 | `docs/` | Documentación (hoja de ruta, etc.). |

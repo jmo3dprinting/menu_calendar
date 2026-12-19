@@ -2,7 +2,8 @@
  *
  * POST /avisar  → un miembro de una casa avisa al resto de miembros (Firebase Cloud Messaging).
  * Cada minuto    → recordatorios de tareas con hora.
- * Cada día 8:00 UTC → aviso de platos que llevan 3 días en la nevera o 90 en el congelador.
+ * Cada día 8:00 UTC → aviso de platos que llevan 3 días en la nevera o 90 en el congelador,
+ *                     y de lo de «En casa» que caduca hoy o mañana.
  *
  * Variables (wrangler.toml): FIREBASE_PROJECT_ID, FIREBASE_DB_URL, ALLOWED_ORIGINS
  * Secreto (panel de Cloudflare): FIREBASE_SERVICE_ACCOUNT = contenido del JSON de la cuenta de servicio.
@@ -268,15 +269,25 @@ async function runFridgeCheck(env) {
 
   for (const casa of casas) {
     try {
-      const cooked = (await db(env, `hogares/${casa}/datos/inventory/cooked`)) || {};
-      const fridge = [], freezer = [];
+      const [cooked, pantry] = await Promise.all([
+        db(env, `hogares/${casa}/datos/inventory/cooked`).then(v => v || {}),
+        db(env, `hogares/${casa}/datos/inventory/pantry`).then(v => v || {})
+      ]);
+      const fridge = [], freezer = [], expToday = [], expTomorrow = [];
       Object.values(cooked).forEach(c => {
         if (!c || !c.title) return;
         const days = daysBetween(c.date, today);
         if (c.location === 'Congelador') { if (days === FREEZER_WARN_DAYS) freezer.push(cleanText(c.title, 60)); }
         else if (days === FRIDGE_WARN_DAYS) fridge.push(cleanText(c.title, 60));
       });
-      if (!fridge.length && !freezer.length) continue;
+      // Productos de «En casa» con fecha de caducidad: los que caducan hoy o mañana.
+      Object.values(pantry).forEach(p => {
+        if (!p || !p.name || !p.caduca) return;
+        const left = daysBetween(today, p.caduca);
+        if (left === 0) expToday.push(cleanText(p.name, 40));
+        else if (left === 1) expTomorrow.push(cleanText(p.name, 40));
+      });
+      if (!fridge.length && !freezer.length && !expToday.length && !expTomorrow.length) continue;
       const [miembros, nombre] = await Promise.all([
         db(env, `hogares/${casa}/miembros`),
         db(env, `hogares/${casa}/info/nombre`)
@@ -284,8 +295,10 @@ async function runFridgeCheck(env) {
       const parts = [];
       if (fridge.length) parts.push(`${fridge.join(', ')}: ${fridge.length === 1 ? 'lleva' : 'llevan'} ${FRIDGE_WARN_DAYS} días en la nevera. Mejor comerlo hoy o congelarlo.`);
       if (freezer.length) parts.push(`${freezer.join(', ')}: ${freezer.length === 1 ? 'lleva' : 'llevan'} 3 meses en el congelador.`);
+      if (expToday.length) parts.push(`Caduca hoy: ${expToday.join(', ')}.`);
+      if (expTomorrow.length) parts.push(`Caduca mañana: ${expTomorrow.join(', ')}.`);
       await sendToUsers(env, Object.keys(miembros || {}), {
-        title: `🍲 Platos guardados · ${cleanText(nombre || 'Casa', 60)}`,
+        title: `${fridge.length || freezer.length ? '🍲 Platos guardados' : '⏳ Caduca pronto'} · ${cleanText(nombre || 'Casa', 60)}`,
         body: cleanText(parts.join(' '), 300),
         tag: `nevera-${today}`,
         url: './?ir=inventario'
