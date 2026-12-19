@@ -38,7 +38,7 @@ No hay compilación ni `npm`: son archivos estáticos que el navegador abre tal 
 | `sw.js` | Service worker: guarda la app en el móvil (abre sin internet; con internet usa siempre lo último publicado; con mala cobertura no espera más de 1,5 s y se actualiza por detrás) y gestiona los avisos. |
 | `manifest.webmanifest` | Datos para instalar la app (nombre, colores, iconos). Necesario para Play Store. |
 | `icons/` | Iconos de la app. `icon.svg` es el original; los PNG se generan a partir de él. |
-| `docs/` | Documentación (hoja de ruta, etc.). |
+| `docs/` | Documentación: hoja de ruta, configurar la nube y los avisos, y `GOOGLE_PLAY.md` (pasos y textos para publicar en Play). |
 | `.claude/skills/` | Skills del proyecto: `/crear-issue`, `/trabajar-issue`, `/cerrar-issue`. |
 
 ### Los archivos de `js/app/`
