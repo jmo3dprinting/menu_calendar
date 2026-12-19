@@ -1572,7 +1572,8 @@
   }
 
   // Pone, mueve o quita el recordatorio de una tarea según su hora y estado.
-  function syncTaskReminder(dateKey, taskId, task) {
+  // opts.skipTaskWrite: no guarda la tarea en la nube (quien llama la guarda entera justo después).
+  function syncTaskReminder(dateKey, taskId, task, opts = {}) {
     if (!isCloudEnabled() || !task) return;
     const wanted = (task.time && task.avisar !== false && !task.done) ? utcMinuteKey(dateKey, task.time) : '';
     const desired = wanted && wanted >= nowMinuteKey() ? wanted : '';
@@ -1585,6 +1586,7 @@
     task.recordatorio = desired || null;
     task.recordatorioFecha = desired ? dateKey : null;
     saveLocal();
+    if (opts.skipTaskWrite) return;
     cloudWrite(`calendar/${dateKey}/tareas/${taskId}`, 'PATCH', { recordatorio: task.recordatorio, recordatorioFecha: task.recordatorioFecha });
   }
 
@@ -2067,12 +2069,16 @@
           data.calendar[toDate][toSlot][id] = entry;
           delete data.calendar[fromDate][fromSlot][id];
 
+          // El recordatorio se prepara antes para que viaje dentro del mismo guardado.
+          if (isTask) syncTaskReminder(toDate, id, entry, { skipTaskWrite: true });
           saveLocal();
-          cloudWrite(`calendar/${fromDate}/${fromSlot}/${id}`, 'DELETE');
-          cloudWrite(`calendar/${toDate}/${toSlot}/${id}`, 'PUT', entry);
+          // Quitar del sitio viejo y poner en el nuevo de una sola vez: o se mueve del todo o no se mueve.
+          cloudWrite('', 'PATCH', {
+            [`calendar/${fromDate}/${fromSlot}/${id}`]: null,
+            [`calendar/${toDate}/${toSlot}/${id}`]: entry
+          });
 
           if (isTask) {
-            syncTaskReminder(toDate, id, entry);
             emitNotification({
               kind: 'task_moved',
               title: entry.text,
