@@ -3161,6 +3161,56 @@
     wrap.style.marginBottom = '';
   }
 
+  // Secciones en el orden de vuestro súper (se guarda en este móvil; por defecto, el de siempre).
+  function orderedAisles() {
+    const order = Array.isArray(cfg.aisleOrder) ? cfg.aisleOrder : [];
+    const pos = (a) => { const i = order.indexOf(a.name); return i < 0 ? order.length + SHOP_AISLES.indexOf(a) : i; };
+    return [...SHOP_AISLES].sort((a, b) => pos(a) - pos(b));
+  }
+
+  function openAisleOrderModal(skipHistory = false) {
+    const aisles = orderedAisles();
+    openModal(`
+      <div class="modal-head">
+        <h2>↕️ Orden de las secciones</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      <p class="settings-hint" style="margin-top:0;">Ponlas en el orden en que recorres tu súper. Se guarda en este móvil.</p>
+      <div class="aisle-order-list">
+        ${aisles.map((a, i) => `
+          <div class="aisle-order-row" style="--aisle-color:${a.color};">
+            <span class="aisle-order-name">${esc(a.name)}</span>
+            <button type="button" class="btn btn-ghost btn-xs" data-move="${i}" data-dir="-1" aria-label="Subir ${esc(a.name)}" ${i === 0 ? 'disabled' : ''}>▲</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-move="${i}" data-dir="1" aria-label="Bajar ${esc(a.name)}" ${i === aisles.length - 1 ? 'disabled' : ''}>▼</button>
+          </div>`).join('')}
+      </div>
+      <div class="row-gap" style="margin-top:12px;">
+        <button type="button" class="btn btn-ghost" id="btnAisleReset" style="flex:1;">Orden de siempre</button>
+        <button type="button" class="btn btn-primary" id="btnAisleDone" style="flex:1;">Listo</button>
+      </div>
+    `, { skipHistory, onRestore: () => openAisleOrderModal(true) });
+
+    sheet.querySelectorAll('[data-move]').forEach(b => {
+      b.onclick = () => {
+        const i = Number(b.dataset.move), j = i + Number(b.dataset.dir);
+        const names = aisles.map(a => a.name);
+        [names[i], names[j]] = [names[j], names[i]];
+        cfg.aisleOrder = names;
+        saveCfg();
+        renderShopping();
+        openAisleOrderModal(true);
+      };
+    });
+    document.getElementById('btnAisleReset').onclick = () => {
+      delete cfg.aisleOrder;
+      saveCfg();
+      renderShopping();
+      openAisleOrderModal(true);
+    };
+    document.getElementById('btnAisleDone').onclick = closeModal;
+  }
+  document.getElementById('btnAisleOrder').onclick = () => openAisleOrderModal();
+
   function renderShopping() {
     const items = Object.entries(data.shopping || {});
     const pending = items.filter(([, v]) => !v.done);
@@ -3178,7 +3228,7 @@
       pendingEl.innerHTML = '<div class="empty-msg">¡Lista vacía! No hace falta comprar nada.</div>';
     } else {
       const groupsMap = new Map();
-      SHOP_AISLES.forEach(a => groupsMap.set(a.name, []));
+      orderedAisles().forEach(a => groupsMap.set(a.name, []));
 
       pending.forEach(([id, item]) => {
         const catName = item.cat || '📦 Otros';

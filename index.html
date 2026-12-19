@@ -199,7 +199,10 @@
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
         <strong>Pendiente por pasillos</strong>
-        <span id="pendingCount" style="font-size:0.8rem; color:var(--muted);">0 artículos</span>
+        <div class="row-gap" style="gap:6px;">
+          <span id="pendingCount" style="font-size:0.8rem; color:var(--muted);">0 artículos</span>
+          <button type="button" class="btn btn-ghost btn-xs" id="btnAisleOrder" title="Ordenar secciones como en tu súper">↕️ Ordenar</button>
+        </div>
       </div>
       <div id="shopPendingList"></div>
     </div>
