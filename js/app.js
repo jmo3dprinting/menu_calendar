@@ -659,6 +659,8 @@
           icon: '📋',
           text: `${actor} repitió el menú en la semana del ${n.title}`
         };
+      case 'menu_proposed':
+        return { icon: '✨', text: `${actor} preparó el menú de la semana del ${n.title}` };
       case 'shop_trip':
         return { icon: '🛒', text: `${actor} va al súper: añade a la compra lo que falte` };
       case 'shop_added':
@@ -3012,6 +3014,138 @@
 
   document.getElementById('btnWeekShop').onclick = () => openWeekShoppingModal(state.weekOffset);
   document.getElementById('btnCopyWeek').onclick = () => openCopyWeekModal();
+  document.getElementById('btnProposeMenu').onclick = () => openProposeMenuModal();
+
+  // ---------------- PROPONER EL MENÚ DE LA SEMANA ----------------
+  // Rellena las comidas y cenas vacías (de hoy en adelante) con recetas. Puntúa cada receta:
+  // favorita, hace tiempo que no se hace, se puede cocinar con lo que hay en casa; no repite en la semana.
+  const NOT_MAIN_DISH_RE = /postre|dulce|bebida|c[oó]ctel|salsa|aderezo|dip|aperitivo|picar|tapa|pincho|guarnici|acompa|b[aá]sico|fondo de despensa|masa|panader|desayuno|merienda/i;
+
+  function menuCandidates() {
+    const all = Object.entries(data.recipes || {}).filter(([, r]) => r && r.title);
+    // Solo platos «de comer»: fuera postres, salsas, bebidas... (si quedan muy pocas, valen todas).
+    const mains = all.filter(([, r]) => !getRecipeTags(r).some(t => NOT_MAIN_DISH_RE.test(t)));
+    return mains.length >= 3 ? mains : all;
+  }
+
+  function recipeMenuScore(id, r, last, pantryNames, jitter = 0) {
+    let score = 10 + jitter; // un poco de azar para que no salga siempre lo mismo
+    if (r.favorita) score += 15;
+    const days = last[id] ? daysSince(last[id]) : null;
+    score += days === null ? 18 : Math.min(days, 60) / 3;
+    if (days !== null && days < 5) score -= 25; // hecha hace nada
+    const ings = (r.ingredients || []).map(getIngName).filter(n => n && !BASIC_INGREDIENT_RE.test(norm(n)));
+    if (ings.length && pantryNames.length) {
+      const have = ings.filter(n => pantryNames.some(p => sameProduct(p, n))).length;
+      score += (have / ings.length) * 15;
+    }
+    return score;
+  }
+
+  function openProposeMenuModal(skipHistory = false, keep = null) {
+    const weekOffset = state.weekOffset;
+    const days = weekRange(weekOffset).filter(k => k >= toDateKey(new Date()));
+    const fmt = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric' });
+    const cands = menuCandidates();
+    const last = lastMadeMap();
+    const pantryNames = Object.values(data.inventory.pantry || {}).map(p => p && p.name).filter(Boolean);
+    // Lo que ya está puesto esta semana no se propone otra vez.
+    const planned = new Set();
+    weekRange(weekOffset).forEach(k => ['desayuno', 'comida', 'cena'].forEach(s =>
+      Object.values(data.calendar[k]?.[s] || {}).forEach(e => e && e.recipeId && planned.add(e.recipeId))));
+
+    const st = keep || { slots: { comida: true, cena: true }, picks: null, jitter: {} };
+    const ranked = cands
+      .filter(([id]) => !planned.has(id))
+      .map(([id, r]) => {
+        if (st.jitter[id] === undefined) st.jitter[id] = Math.random() * 6;
+        return { id, r, score: recipeMenuScore(id, r, last, pantryNames, st.jitter[id]) };
+      })
+      .sort((a, b) => b.score - a.score);
+
+    if (!st.picks) {
+      st.picks = [];
+      const used = new Set();
+      days.forEach(day => ['comida', 'cena'].forEach(slot => {
+        if (!st.slots[slot] || Object.keys(data.calendar[day]?.[slot] || {}).length) return;
+        const pick = ranked.find(c => !used.has(c.id));
+        if (!pick) return;
+        used.add(pick.id);
+        st.picks.push({ day, slot, id: pick.id });
+      }));
+    }
+
+    const slotInfo = (k) => SLOTS.find(s => s.key === k);
+    openModal(`
+      <div class="modal-head">
+        <h2>✨ Proponer menú</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      ${!cands.length ? '<div class="empty-msg">Aún no hay recetas. Añade algunas en la pestaña Recetas y la app podrá proponer el menú.</div>' : `
+        <p class="settings-hint" style="margin-top:0;">Para las comidas vacías de esta semana (de hoy en adelante). Primero favoritas, lo que hace tiempo que no hacéis y lo que se puede cocinar con lo que hay en casa.</p>
+        <div class="row-gap" style="margin-bottom:8px;">
+          <label class="chip ${st.slots.comida ? 'active' : ''}" style="margin:0;"><input type="checkbox" id="pmComida" ${st.slots.comida ? 'checked' : ''} hidden />🍽️ Comidas</label>
+          <label class="chip ${st.slots.cena ? 'active' : ''}" style="margin:0;"><input type="checkbox" id="pmCena" ${st.slots.cena ? 'checked' : ''} hidden />🌙 Cenas</label>
+        </div>
+        ${st.picks.length ? `<div class="propose-list">${st.picks.map((p, i) => `
+          <div class="propose-row">
+            <div class="propose-when">${esc(fmt.format(parseDateKey(p.day)))} · ${slotInfo(p.slot).icon}</div>
+            <div class="propose-dish">${data.recipes[p.id]?.favorita ? '⭐ ' : ''}${esc(data.recipes[p.id]?.title || '')}</div>
+            <button type="button" class="btn btn-ghost btn-xs" data-swap="${i}" title="Otra receta" aria-label="Cambiar por otra receta">🔄</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-drop="${i}" title="Quitar" aria-label="Quitar esta propuesta">✕</button>
+          </div>`).join('')}</div>
+          <button type="button" class="btn btn-primary btn-block" id="btnProposeSave" style="margin-top:12px;">Poner ${st.picks.length} en el calendario</button>`
+        : '<div class="empty-msg">No hay huecos que rellenar esta semana (o no quedan recetas sin poner).</div>'}
+      `}
+    `, { skipHistory, onRestore: () => openProposeMenuModal(true, st) });
+    if (!cands.length) return;
+
+    const reopen = () => openProposeMenuModal(true, st);
+    ['comida', 'cena'].forEach(slot => {
+      const cb = document.getElementById(slot === 'comida' ? 'pmComida' : 'pmCena');
+      cb.onchange = () => { st.slots[slot] = cb.checked; st.picks = null; reopen(); };
+    });
+    sheet.querySelectorAll('[data-swap]').forEach(b => {
+      b.onclick = () => {
+        const i = Number(b.dataset.swap);
+        const used = new Set(st.picks.map(p => p.id));
+        const order = ranked.filter(c => !used.has(c.id));
+        if (!order.length) { toast('No quedan más recetas para cambiar'); return; }
+        // Siguiente en la lista (vuelve a empezar al llegar al final), para poder ir viendo opciones.
+        st.swapIndex = ((st.swapIndex || 0) + 1) % order.length;
+        st.picks[i].id = order[(st.swapIndex - 1 + order.length) % order.length].id;
+        reopen();
+      };
+    });
+    sheet.querySelectorAll('[data-drop]').forEach(b => {
+      b.onclick = () => { st.picks.splice(Number(b.dataset.drop), 1); reopen(); };
+    });
+    const save = document.getElementById('btnProposeSave');
+    if (save) save.onclick = () => {
+      const updates = {};
+      st.picks.forEach(p => {
+        const r = data.recipes[p.id];
+        if (!r) return;
+        const id = uid();
+        const entry = { title: r.title, recipeId: p.id, author: cfg.userName || 'Yo', authorClientId: MY_CLIENT_ID };
+        if (cfg.comensales) entry.comensales = Number(cfg.comensales);
+        data.calendar[p.day] = data.calendar[p.day] || {};
+        data.calendar[p.day][p.slot] = data.calendar[p.day][p.slot] || {};
+        data.calendar[p.day][p.slot][id] = entry;
+        updates[`calendar/${p.day}/${p.slot}/${id}`] = entry;
+      });
+      const n = Object.keys(updates).length;
+      if (!n) { closeModal(); return; }
+      saveLocal();
+      cloudWrite('', 'PATCH', updates);
+      const range = weekRange(weekOffset);
+      const f2 = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' });
+      emitNotification({ kind: 'menu_proposed', title: `${f2.format(parseDateKey(range[0]))} – ${f2.format(parseDateKey(range[6]))}`, date: st.picks[0].day, slot: '', targetAuthor: '', targetClientId: '' });
+      closeModal();
+      renderCalendar();
+      toast(`✨ ${n} ${n === 1 ? 'comida puesta' : 'comidas puestas'} en el calendario`, 3500);
+    };
+  }
   document.getElementById('btnShopFromMenu').onclick = () => openWeekShoppingModal(0);
 
   // Texto del menú de la semana (formato de WhatsApp: *negrita*, _cursiva_).
