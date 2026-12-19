@@ -1937,6 +1937,48 @@
     attachSwipeStage(monthWrap, (dir) => shiftMonth(dir), false);
   }
 
+  // ---------------- MOVER COMIDAS Y TAREAS ----------------
+  // Mueve una comida o tarea a otro día o comida del día. Se guarda en la nube de una sola vez
+  // (o se mueve del todo o no se mueve) y, si es una tarea con hora, con su recordatorio nuevo.
+  // Devuelve false si no hay nada que mover.
+  function moveCalendarEntry(fromDate, fromSlot, id, toDate, toSlot) {
+    const entry = data.calendar[fromDate]?.[fromSlot]?.[id];
+    if (!entry || (toDate === fromDate && toSlot === fromSlot)) return false;
+    const isTask = fromSlot === 'tareas';
+
+    data.calendar[toDate] = data.calendar[toDate] || {};
+    data.calendar[toDate][toSlot] = data.calendar[toDate][toSlot] || {};
+    data.calendar[toDate][toSlot][id] = entry;
+    delete data.calendar[fromDate][fromSlot][id];
+
+    // El recordatorio se prepara antes para que viaje dentro del mismo guardado.
+    if (isTask) syncTaskReminder(toDate, id, entry, { skipTaskWrite: true });
+    saveLocal();
+    cloudWrite('', 'PATCH', {
+      [`calendar/${fromDate}/${fromSlot}/${id}`]: null,
+      [`calendar/${toDate}/${toSlot}/${id}`]: entry
+    });
+
+    if (isTask) {
+      emitNotification({
+        kind: 'task_moved', title: entry.text, fromDate, toDate, slot: toSlot,
+        targetAuthor: entry.author || '', targetClientId: entry.authorClientId || ''
+      });
+    } else if (isOtherUsersEntry(entry)) {
+      emitNotification({
+        kind: 'meal_moved', title: entry.title, fromDate, toDate, fromSlot, slot: toSlot,
+        targetAuthor: entry.author || '', targetClientId: entry.authorClientId || ''
+      });
+    }
+    return true;
+  }
+
+  // «vie 18 · Comida»
+  function moveLabel(dateKey, slotKey) {
+    const dayLbl = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric' }).format(parseDateKey(dateKey));
+    return `${dayLbl} · ${SLOTS.find(s => s.key === slotKey)?.label || ''}`;
+  }
+
   // ---------------- DRAG & DROP ----------------
   function attachDragHandlers(containerEl, scrollHostEl = null) {
     containerEl.querySelectorAll('.drag-handle').forEach(handle => {
@@ -2062,50 +2104,9 @@
           const toDate = target.dataset.dropDate;
           const toSlot = target.dataset.dropSlot || fromSlot;
           if ((toSlot === 'tareas') !== isTask) return;
-          if (toDate === fromDate && toSlot === fromSlot) return;
-
-          data.calendar[toDate] = data.calendar[toDate] || {};
-          data.calendar[toDate][toSlot] = data.calendar[toDate][toSlot] || {};
-          data.calendar[toDate][toSlot][id] = entry;
-          delete data.calendar[fromDate][fromSlot][id];
-
-          // El recordatorio se prepara antes para que viaje dentro del mismo guardado.
-          if (isTask) syncTaskReminder(toDate, id, entry, { skipTaskWrite: true });
-          saveLocal();
-          // Quitar del sitio viejo y poner en el nuevo de una sola vez: o se mueve del todo o no se mueve.
-          cloudWrite('', 'PATCH', {
-            [`calendar/${fromDate}/${fromSlot}/${id}`]: null,
-            [`calendar/${toDate}/${toSlot}/${id}`]: entry
-          });
-
-          if (isTask) {
-            emitNotification({
-              kind: 'task_moved',
-              title: entry.text,
-              fromDate,
-              toDate,
-              slot: toSlot,
-              targetAuthor: entry.author || '',
-              targetClientId: entry.authorClientId || ''
-            });
-          } else if (isOtherUsersEntry(entry)) {
-            emitNotification({
-              kind: 'meal_moved',
-              title: entry.title,
-              fromDate,
-              toDate,
-              fromSlot,
-              slot: toSlot,
-              targetAuthor: entry.author || '',
-              targetClientId: entry.authorClientId || ''
-            });
-          }
-
-          const dObj = parseDateKey(toDate);
-          const dayLbl = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric' }).format(dObj);
-          const slotLbl = SLOTS.find(s => s.key === toSlot)?.label || '';
+          if (!moveCalendarEntry(fromDate, fromSlot, id, toDate, toSlot)) return;
           renderCalendar();
-          toast(`Movido a ${dayLbl} · ${slotLbl}`);
+          toast(`Movido a ${moveLabel(toDate, toSlot)}`);
         };
 
         window.addEventListener('touchmove', onTouchMoveBlock, { passive: false });
@@ -2374,9 +2375,23 @@
           <input type="text" id="editTitle" value="${esc(item.title)}" maxlength="200" required />
           <div id="editLinkedWrap"></div>
         `}
+        <div class="row-gap" style="align-items:flex-end;">
+          <div style="flex:1;">
+            <label>📅 Día</label>
+            <input type="date" id="editDate" value="${esc(dateKey)}" required />
+          </div>
+          ${isTask ? '' : `
+            <div style="flex:1;">
+              <label>Comida del día</label>
+              <select id="editSlot">
+                ${SLOTS.filter(s => s.key !== 'tareas').map(s => `<option value="${s.key}" ${s.key === slotKey ? 'selected' : ''}>${s.icon} ${esc(s.label)}</option>`).join('')}
+              </select>
+            </div>`}
+        </div>
         <div style="margin-top:16px;">
           <button type="submit" class="btn btn-primary btn-block">Guardar cambios</button>
         </div>
+        ${isTask ? '' : `<button type="button" class="btn btn-soft btn-block" id="btnEditCooked" style="margin-top:8px;">🍳 Lo he cocinado (guardar en Platos hechos)</button>`}
       </form>
     `, { skipHistory, onRestore: () => openEditEntryModal(dateKey, slotKey, id, true) });
 
@@ -2408,6 +2423,11 @@
         document.getElementById('btnEditSeeRecipe').onclick = () => openRecipeDetail(recipeId);
       };
       renderLinked();
+      // «Lo he cocinado»: pasa el plato a «Platos hechos» (con su receta, para saber qué se gasta de «En casa»).
+      document.getElementById('btnEditCooked').onclick = () => {
+        const title = document.getElementById('editTitle').value.trim() || item.title;
+        openAddCookedModal(title, recipeId);
+      };
     }
 
     document.getElementById('editEntryForm').onsubmit = (e) => {
@@ -2426,6 +2446,8 @@
         if (!title) return;
         changes = { title, recipeId };
       }
+      const newDate = document.getElementById('editDate').value || dateKey;
+      const newSlot = isTask ? slotKey : (document.getElementById('editSlot').value || slotKey);
       const targets = typeof getSerieTargets === 'function' && isTask ? getSerieTargets(dateKey, id, item) : [{ dateKey, id, item }];
       targets.forEach(t => {
         Object.assign(t.item, changes);
@@ -2443,9 +2465,16 @@
           targetClientId: item.authorClientId || ''
         });
       }
+      // Cambio de día o de comida: solo esta (en una serie, las demás se quedan en su día).
+      const moved = moveCalendarEntry(dateKey, slotKey, id, newDate, newSlot);
       closeModal();
+      if (moved) {
+        state.selectedDate = newDate;
+        syncOffsetsToSelected();
+      }
       renderCalendar();
-      toast(targets.length > 1 ? `Cambios guardados en ${targets.length} tareas` : 'Cambios guardados');
+      const saved = targets.length > 1 ? `Cambios guardados en ${targets.length} tareas` : 'Cambios guardados';
+      toast(moved ? `${saved} · movido a ${moveLabel(newDate, newSlot)}` : saved, moved ? 3500 : 2600);
     };
   }
 
