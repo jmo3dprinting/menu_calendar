@@ -692,6 +692,20 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
 }
 .shop-suggest button small { color: var(--muted); margin-left: 4px; }
 
+.aisle-order-list { display: flex; flex-direction: column; gap: 6px; }
+.aisle-order-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--aisle-color);
+  background: var(--surface-2);
+}
+.aisle-order-name { flex: 1; font-weight: 600; font-size: 0.9rem; }
+.aisle-order-row .btn:disabled { opacity: 0.3; }
+
 .share-preview {
   white-space: pre-wrap;
   font-family: inherit;
