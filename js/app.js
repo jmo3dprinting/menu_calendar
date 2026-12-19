@@ -659,6 +659,10 @@
           icon: '📋',
           text: `${actor} repitió el menú en la semana del ${n.title}`
         };
+      case 'shop_trip':
+        return { icon: '🛒', text: `${actor} va al súper: añade a la compra lo que falte` };
+      case 'shop_added':
+        return { icon: '🛒', text: `${actor} añadió a la compra: ${n.title}` };
       default:
         return { icon: '🔔', text: `${actor} actualizó el calendario` };
     }
@@ -669,6 +673,7 @@
     if (!n) return {};
     if (n.kind === 'recipe_added') return n.recipeId ? { receta: n.recipeId } : { ir: 'recetas' };
     if (n.kind === 'cooked_added') return { ir: 'inventario' };
+    if (n.kind === 'shop_trip' || n.kind === 'shop_added') return { ir: 'compra' };
     const dia = n.toDate || n.date;
     return /^\d{4}-\d{2}-\d{2}$/.test(dia || '') ? { dia } : {};
   }
@@ -3230,6 +3235,46 @@
   }
   document.getElementById('btnAisleOrder').onclick = () => openAisleOrderModal();
 
+  // ---- Avisos de la compra a la familia ----
+  // «Voy al súper»: avisa al resto para que añada lo que falte (como mucho uno cada 10 minutos).
+  const SHOP_TRIP_COOLDOWN_MS = 10 * 60000;
+  document.getElementById('btnShopTrip').onclick = () => {
+    if (!isCloudEnabled()) { toast('Para avisar a la familia hace falta entrar con Google y estar en una casa', 4000); return; }
+    const since = Date.now() - (cfg.lastShopTrip || 0);
+    if (since < SHOP_TRIP_COOLDOWN_MS) { toast('Ya avisaste hace un momento 👍'); return; }
+    cfg.lastShopTrip = Date.now();
+    saveCfg();
+    emitNotification({ kind: 'shop_trip', title: '', targetAuthor: '', targetClientId: '' });
+    toast('🛒 Avisado: la familia puede añadir lo que falte', 3500);
+  };
+
+  // Lo que se añade a la compra se avisa agrupado: se espera un poco por si se añaden más cosas
+  // y, después de un aviso, no se manda otro hasta pasados 15 minutos (lo de en medio va junto).
+  const SHOP_NOTICE_WAIT_MS = 45000;
+  const SHOP_NOTICE_GAP_MS = 15 * 60000;
+  let shopNoticeNames = [];
+  let shopNoticeTimer = null;
+  function queueShopAddedNotice(name) {
+    if (!isCloudEnabled()) return;
+    if (!shopNoticeNames.includes(name)) shopNoticeNames.push(name);
+    if (shopNoticeTimer) return;
+    const nextAllowed = (cfg.lastShopNotice || 0) + SHOP_NOTICE_GAP_MS;
+    const delay = Math.max(SHOP_NOTICE_WAIT_MS, nextAllowed - Date.now());
+    shopNoticeTimer = setTimeout(sendShopAddedNotice, delay);
+  }
+  function sendShopAddedNotice() {
+    shopNoticeTimer = null;
+    const names = shopNoticeNames.filter(n => findPendingShop(n)); // lo que se borró enseguida no se avisa
+    shopNoticeNames = [];
+    if (!names.length || !isCloudEnabled()) return;
+    const title = names.length <= 3
+      ? names.join(', ').replace(/, ([^,]*)$/, ' y $1')
+      : `${names.slice(0, 3).join(', ')} y ${names.length - 3} más`;
+    cfg.lastShopNotice = Date.now();
+    saveCfg();
+    emitNotification({ kind: 'shop_added', title: title.slice(0, 160), targetAuthor: '', targetClientId: '' });
+  }
+
   function renderShopping() {
     const items = Object.entries(data.shopping || {});
     const pending = items.filter(([, v]) => !v.done);
@@ -3987,6 +4032,7 @@
     const id = uid();
     const item = { text: name, qty: qty.slice(0, 60), cat: cat || guessShopCat(name), done: false, author: cfg.userName || 'Yo' };
     recordShopHistory(name);
+    queueShopAddedNotice(name);
     data.shopping[id] = item;
     cloudWrite(`shopping/${id}`, 'PUT', item);
     return { status: 'added', id, item };
