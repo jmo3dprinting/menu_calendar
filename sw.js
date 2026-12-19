@@ -3,11 +3,12 @@
  * - Guarda una copia de la app en el móvil para que abra sin internet.
  * - Estrategia "primero la red": con internet siempre se usa la versión publicada más reciente
  *   (no hay que cambiar ningún número de versión al publicar); sin internet, la copia guardada.
+ *   Con mala cobertura no se espera más de 1,5 s: se abre con la copia y se actualiza por detrás.
  * - Muestra los avisos y, al pulsarlos, abre o enfoca la app.
  */
 
 const CACHE = 'nuestra-cocina-app-v1';
-const NETWORK_TIMEOUT_MS = 4000;
+const NETWORK_TIMEOUT_MS = 1500;
 
 const APP_FILES = [
   './',
@@ -45,31 +46,27 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-function fetchWithTimeout(request, ms) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('timeout')), ms);
-    fetch(request).then(
-      res => { clearTimeout(timer); resolve(res); },
-      err => { clearTimeout(timer); reject(err); }
-    );
-  });
-}
-
-async function networkFirst(request) {
+// Primero la red, pero sin hacer esperar: si en NETWORK_TIMEOUT_MS no ha llegado (mala cobertura),
+// se usa la copia guardada y la descarga sigue por detrás para que la próxima vez esté al día.
+// Sin copia guardada, se espera a la red lo que haga falta.
+async function networkFirst(request, event) {
   const cache = await caches.open(CACHE);
-  try {
-    const res = await fetchWithTimeout(request, NETWORK_TIMEOUT_MS);
+  const network = fetch(request).then(res => {
     if (res && res.ok) cache.put(request, res.clone());
     return res;
+  });
+  if (event && event.waitUntil) event.waitUntil(network.catch(() => {}));
+  const timeout = new Promise(resolve => setTimeout(resolve, NETWORK_TIMEOUT_MS, 'timeout'));
+  try {
+    const first = await Promise.race([network, timeout]);
+    if (first !== 'timeout') return first;
   } catch (err) {
-    const cached = await cache.match(request, { ignoreSearch: request.mode === 'navigate' });
-    if (cached) return cached;
-    if (request.mode === 'navigate') {
-      const shell = await cache.match('index.html');
-      if (shell) return shell;
-    }
-    throw err;
+    // Sin red: se usa la copia.
   }
+  let cached = await cache.match(request, { ignoreSearch: request.mode === 'navigate' });
+  if (!cached && request.mode === 'navigate') cached = await cache.match('index.html');
+  if (cached) return cached;
+  return network;
 }
 
 async function cacheFirst(request) {
@@ -89,7 +86,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === self.location.origin) {
     // El propio service worker lo gestiona el navegador.
     if (url.pathname.endsWith('/sw.js')) return;
-    event.respondWith(networkFirst(request));
+    event.respondWith(networkFirst(request, event));
   } else if (IMMUTABLE_HOSTS.includes(url.hostname)) {
     event.respondWith(cacheFirst(request));
   }
