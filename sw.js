@@ -7,14 +7,22 @@
  * - Muestra los avisos y, al pulsarlos, abre o enfoca la app.
  */
 
-const CACHE = 'nuestra-cocina-app-v1';
+const CACHE = 'nuestra-cocina-app-v2';
 const NETWORK_TIMEOUT_MS = 1500;
 
 const APP_FILES = [
   './',
   'index.html',
   'css/styles.css',
-  'js/app.js',
+  'js/app/01-base.js',
+  'js/app/02-avisos.js',
+  'js/app/03-nube.js',
+  'js/app/04-calendario.js',
+  'js/app/05-compra.js',
+  'js/app/06-inventario.js',
+  'js/app/07-recetas.js',
+  'js/app/08-ajustes.js',
+  'js/app/09-inicio.js',
   'js/firebase-config.js',
   'manifest.webmanifest',
   'privacidad.html',

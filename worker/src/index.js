@@ -165,6 +165,18 @@ function cleanText(s, max) {
   return String(s || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
 }
 
+// Como mucho NOTICE_LIMIT avisos por persona y minuto (para que nadie pueda mandar avisos sin parar).
+// La cuenta se guarda en limites/{uid}; las reglas no dejan a nadie más leerla ni tocarla.
+const NOTICE_LIMIT = 12;
+async function withinNoticeLimit(env, uid) {
+  const minute = minuteKey(new Date());
+  const cur = (await db(env, `limites/${uid}`)) || {};
+  const n = cur.minuto === minute ? Number(cur.n) || 0 : 0;
+  if (n >= NOTICE_LIMIT) return false;
+  await db(env, `limites/${uid}`, 'PUT', { minuto: minute, n: n + 1 });
+  return true;
+}
+
 async function handleAvisar(request, env) {
   const auth = request.headers.get('Authorization') || '';
   let uid;
@@ -181,6 +193,7 @@ async function handleAvisar(request, env) {
   // A dónde lleva el aviso al pulsarlo (solo direcciones de la propia app: ./?dia=..., ./?receta=..., ./?ir=...).
   const url = /^\.\/(\?(dia=\d{4}-\d{2}-\d{2}|receta=[-\w%]{1,60}|ir=[a-z]{1,20}))?$/.test(body.url || '') ? body.url : './';
   if (!/^[-\w]{10,40}$/.test(casa) || !text) return json({ error: 'Faltan datos' }, 400);
+  if (!(await withinNoticeLimit(env, uid))) return json({ error: 'Demasiados avisos seguidos' }, 429);
 
   const miembros = (await db(env, `hogares/${casa}/miembros`)) || {};
   if (!miembros[uid]) return json({ error: 'No eres miembro de esta casa' }, 403);

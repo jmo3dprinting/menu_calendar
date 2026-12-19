@@ -31,21 +31,40 @@ No hay compilación ni `npm`: son archivos estáticos que el navegador abre tal 
 | `index.html` | La estructura de las pantallas (HTML). |
 | `privacidad.html`, `borrar-cuenta.html` | Política de privacidad y cómo borrar la cuenta (las pide Google Play). Estilo en `css/pagina-legal.css`. |
 | `css/styles.css` | Todo el aspecto visual (colores, tamaños...). Variables de color en `:root`. |
-| `js/app.js` | Toda la lógica, dentro de una única función `(() => { ... })()`. |
+| `js/app/*.js` | Toda la lógica, en 9 archivos que `index.html` carga **en orden** y que comparten variables (no son módulos: no hay `import`). Ver la tabla de abajo. |
 | `js/firebase-config.js` | Datos de conexión de Firebase, clave pública de avisos y dirección del programa de avisos (no son secretos). |
 | `database.rules.json` | Reglas de seguridad de Firebase (se copian a mano en la consola). |
 | `worker/` | Programa de Cloudflare que envía avisos y recordatorios. |
 | `sw.js` | Service worker: guarda la app en el móvil (abre sin internet; con internet usa siempre lo último publicado; con mala cobertura no espera más de 1,5 s y se actualiza por detrás) y gestiona los avisos. |
 | `manifest.webmanifest` | Datos para instalar la app (nombre, colores, iconos). Necesario para Play Store. |
 | `icons/` | Iconos de la app. `icon.svg` es el original; los PNG se generan a partir de él. |
-| `docs/` | Documentación (hoja de ruta, etc.). |
+| `docs/` | Documentación: hoja de ruta, configurar la nube y los avisos, y `GOOGLE_PLAY.md` (pasos y textos para publicar en Play). |
 | `.claude/skills/` | Skills del proyecto: `/crear-issue`, `/trabajar-issue`, `/cerrar-issue`. |
 
-Si cambias el logo, cambia **a la vez** `APP_LOGO_SVG` en `js/app.js` y `icons/icon.svg` / `icons/icon-maskable.svg`, y vuelve a generar los PNG.
+### Los archivos de `js/app/`
+
+| Archivo | Qué contiene |
+|---|---|
+| `01-base.js` | Logo, constantes (pasillos, etiquetas, franjas), estado (`cfg`, `data`, `state`), utilidades, botón atrás de Android y cambio de pestaña. |
+| `02-avisos.js` | Avisos de la familia dentro de la app (🔔): textos, a dónde llevan, avisos del sistema. |
+| `03-nube.js` | Guardado local y en Firebase (`cloudWrite`, cambios pendientes), inicio de sesión, casas e invitaciones, avisos con la app cerrada, recordatorios e `initData`. |
+| `04-calendario.js` | Deslizar, mover (`moveCalendarEntry`), arrastrar, vistas día/semana/mes, tareas que se repiten, editar, compra del menú, compartir y proponer menú. |
+| `05-compra.js` | Deshacer, lista de la compra por pasillos, dictado por voz, avisos de la compra y sugerencias. |
+| `06-inventario.js` | Platos hechos, «En casa» (lugar, nivel, caducidad), «qué puedo cocinar» y `addShoppingItem`. |
+| `07-recetas.js` | Lista de recetas, ventanas (`openModal`/`closeModal`), añadir al calendario, platos hechos, raciones, modo cocina y formulario de receta. |
+| `08-ajustes.js` | ⚙️ Familia, borrar cuenta, copia de seguridad y preferencias de pantalla. |
+| `09-inicio.js` | Pone la app en marcha. **Tiene que ir el último.** |
+
+Reglas para tocarlos:
+- Las funciones se pueden usar desde cualquier archivo **dentro de otras funciones** (cuando el usuario pulsa algo).
+  Lo que se ejecuta **nada más cargar** (fuera de funciones) solo puede usar cosas de su mismo archivo o de archivos anteriores.
+- Un archivo nuevo hay que añadirlo en `index.html` (en su sitio) **y** en `APP_FILES` de `sw.js`, y subir la versión de `CACHE`.
+
+Si cambias el logo, cambia **a la vez** `APP_LOGO_SVG` en `js/app/01-base.js` y `icons/icon.svg` / `icons/icon-maskable.svg`, y vuelve a generar los PNG.
 
 ### Datos y sincronización
 
-- Todo el estado de la casa activa vive en el objeto `data` de `js/app.js`:
+- Todo el estado de la casa activa vive en el objeto `data` (declarado en `js/app/01-base.js`):
   `calendar/{AAAA-MM-DD}/{desayuno|comida|cena|tareas}/{id}`, `shopping/{id}`, `recipes/{id}`,
   `inventory/{cooked|pantry|cookable}/{id}`, `notifications/{id}`,
   `categorias/{producto}` (sección del súper que la familia eligió para ese producto).
