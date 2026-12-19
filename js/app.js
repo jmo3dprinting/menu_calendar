@@ -3244,6 +3244,52 @@
   }
   document.getElementById('btnAisleOrder').onclick = () => openAisleOrderModal();
 
+  // ---- Dictar a la compra con la voz ----
+  // «leche, huevos y pan» → tres artículos, cada uno en su sección. Solo si el navegador sabe escuchar.
+  function splitSpokenList(text) {
+    return String(text || '')
+      .replace(/\s+(?:y|e|también|además)\s+/gi, ',')
+      .split(/[,.;]+/)
+      .map(s => s.trim().replace(/^(?:añade|añadir|apunta|apuntar|comprar|compra|hay que comprar)\s+/i, '').trim())
+      .filter(s => s.length > 1)
+      .map(s => s.charAt(0).toUpperCase() + s.slice(1));
+  }
+
+  (function setupShopMic() {
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const btn = document.getElementById('btnShopMic');
+    if (!Recognition || !btn) return;
+    btn.hidden = false;
+    btn.closest('.shop-add-grid').classList.add('has-mic');
+    let rec = null;
+    btn.onclick = () => {
+      if (rec) { rec.stop(); return; }
+      rec = new Recognition();
+      rec.lang = 'es-ES';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      btn.classList.add('listening');
+      toast('🎤 Te escucho: di lo que hace falta (p. ej. «leche, huevos y pan»)', 4000);
+      rec.onresult = (e) => {
+        const said = e.results[0] && e.results[0][0] ? e.results[0][0].transcript : '';
+        const names = splitSpokenList(said);
+        if (!names.length) { toast('No he entendido nada. Prueba otra vez.'); return; }
+        let added = 0, already = 0;
+        names.forEach(n => { const res = addShoppingItem(n); if (res.status === 'added') added++; else already++; });
+        saveLocal();
+        renderShopping();
+        toast(`🎤 «${said}» · ${shopAddSummary(added, already)}`, 4500);
+      };
+      rec.onerror = (e) => {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('Sin permiso para el micrófono. Actívalo en los ajustes del móvil.', 4500);
+        else if (e.error === 'no-speech') toast('No he oído nada. Prueba otra vez.');
+        else if (e.error !== 'aborted') toast('No se pudo usar el dictado ahora.');
+      };
+      rec.onend = () => { btn.classList.remove('listening'); rec = null; };
+      try { rec.start(); } catch (err) { btn.classList.remove('listening'); rec = null; }
+    };
+  })();
+
   // ---- Avisos de la compra a la familia ----
   // «Voy al súper»: avisa al resto para que añada lo que falte (como mucho uno cada 10 minutos).
   const SHOP_TRIP_COOLDOWN_MS = 10 * 60000;
