@@ -275,6 +275,14 @@
       <input type="search" id="recipeSearch" placeholder="Buscar receta, ingrediente o tag..." />
       <button class="btn btn-primary" id="btnNewRecipe" style="white-space:nowrap;">+ Nueva</button>
     </div>
+    <div class="row-gap" style="margin-bottom:8px;">
+      <button type="button" class="chip" id="btnRecipeFavs" aria-pressed="false">⭐ Favoritas</button>
+      <select id="recipeSort" aria-label="Ordenar recetas" style="flex:1; min-width:0; padding:6px 8px; font-size:0.82rem;">
+        <option value="nombre">Orden: A–Z</option>
+        <option value="antigua">Orden: hace más tiempo</option>
+        <option value="reciente">Orden: hechas hace poco</option>
+      </select>
+    </div>
     <div class="row-gap" style="justify-content:space-between; margin-bottom:6px;">
       <span id="recipeFilterSummary" style="font-size:0.78rem; color:var(--muted); font-weight:600;">Filtrar por tags</span>
       <div class="row-gap" style="gap:6px;">

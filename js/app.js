@@ -4638,7 +4638,13 @@
     }
 
     const q = norm(state.recipeSearch);
+    const favOnly = Boolean(state.recipeFavOnly);
+    const favBtn = document.getElementById('btnRecipeFavs');
+    favBtn.classList.toggle('active', favOnly);
+    favBtn.setAttribute('aria-pressed', String(favOnly));
+    const last = lastMadeMap();
     const list = Object.entries(data.recipes || {}).filter(([, r]) => {
+      if (favOnly && !r.favorita) return false;
       const rTags = getRecipeTags(r);
       const matchTags = state.recipeTags.every(t => rTags.includes(t));
       const ingText = norm((r.ingredients || []).map(formatIng).join(' '));
@@ -4646,12 +4652,23 @@
       const matchQ = !q || norm(r.title).includes(q) || ingText.includes(q) || tagText.includes(q);
       return matchTags && matchQ;
     });
+    // Orden: A–Z, «hace más tiempo» (lo que nunca se ha hecho, primero) o «hechas hace poco».
+    const sort = cfg.recipeSort || 'nombre';
+    document.getElementById('recipeSort').value = sort;
+    list.sort((a, b) => {
+      const la = last[a[0]] || '', lb = last[b[0]] || '';
+      if (sort === 'antigua' && la !== lb) return la < lb ? -1 : 1;
+      if (sort === 'reciente' && la !== lb) return la > lb ? -1 : 1;
+      return String(a[1].title || '').localeCompare(String(b[1].title || ''));
+    });
 
     const grid = document.getElementById('recipesGrid');
     grid.innerHTML = '';
     if (list.length === 0) {
       grid.innerHTML = `<div class="empty-msg" style="grid-column:1/-1;">
-        ${(state.recipeTags.length || q)
+        ${favOnly && !state.recipeTags.length && !q
+          ? 'Aún no hay favoritas. Abre una receta y pulsa «☆ Favorita».'
+          : (state.recipeTags.length || q || favOnly)
           ? 'No hay recetas que coincidan con esa búsqueda o combinación de tags.'
           : 'No hay recetas aquí todavía. ¡Pulsa "+ Nueva" para añadir tu primera receta!'}
       </div>`;
@@ -4671,8 +4688,9 @@
           : `<div class="recipe-thumb">🍲</div>`}
         <div class="recipe-body">
           <div>
-            <div class="recipe-name">${esc(r.title)}</div>
+            <div class="recipe-name">${r.favorita ? '⭐ ' : ''}${esc(r.title)}</div>
             ${r.time ? `<div class="recipe-sub">⏱️ ${esc(r.time)}</div>` : ''}
+            <div class="recipe-sub">🕒 ${esc(lastMadeText(last[id]))}</div>
           </div>
           <div class="recipe-tags-wrap">
             ${visibleTags.map(t => `<span class="recipe-tag-badge">${esc(t)}</span>`).join('')}
@@ -4684,6 +4702,37 @@
       grid.appendChild(card);
     });
   }
+
+  // Última vez que cada receta estuvo en el calendario (hasta hoy): { recipeId: 'AAAA-MM-DD' }.
+  function lastMadeMap() {
+    const today = toDateKey(new Date());
+    const out = {};
+    Object.entries(data.calendar || {}).forEach(([day, slots]) => {
+      if (day > today || !slots) return;
+      ['desayuno', 'comida', 'cena'].forEach(s => Object.values(slots[s] || {}).forEach(e => {
+        if (e && e.recipeId && (!out[e.recipeId] || out[e.recipeId] < day)) out[e.recipeId] = day;
+      }));
+    });
+    return out;
+  }
+  function lastMadeText(dateKey) {
+    if (!dateKey) return 'nunca en el calendario';
+    const days = daysSince(dateKey);
+    if (days === 0) return 'hoy';
+    if (days === 1) return 'ayer';
+    if (days < 60) return `hace ${days} días`;
+    return `hace ${Math.round(days / 30)} meses`;
+  }
+
+  document.getElementById('btnRecipeFavs').onclick = () => {
+    state.recipeFavOnly = !state.recipeFavOnly;
+    renderRecipes();
+  };
+  document.getElementById('recipeSort').onchange = (e) => {
+    cfg.recipeSort = e.target.value;
+    saveCfg();
+    renderRecipes();
+  };
 
   document.getElementById('recipeSearch').oninput = (e) => {
     state.recipeSearch = e.target.value;
@@ -5257,6 +5306,7 @@
       <strong>Preparación:</strong>
       <p style="white-space:pre-line; font-size:0.92rem; margin:6px 0 16px;">${esc(r.steps || 'Sin instrucciones.')}</p>
       <div class="row-gap">
+        <button class="btn ${r.favorita ? 'btn-soft' : 'btn-ghost'}" id="btnFavRec" aria-pressed="${r.favorita ? 'true' : 'false'}">${r.favorita ? '⭐ Favorita' : '☆ Favorita'}</button>
         <button class="btn btn-ghost" id="btnEditRec" style="flex:1;">✏️ Editar</button>
         <button class="btn btn-danger" id="btnDelRec">🗑️ Eliminar</button>
       </div>
@@ -5280,6 +5330,19 @@
     const btnSend = document.getElementById('btnSendIngShop');
     if (btnSend) btnSend.onclick = () => openSendIngredientsModal(id, false, factor());
     document.getElementById('btnEditRec').onclick = () => openRecipeForm(id);
+    document.getElementById('btnFavRec').onclick = (e) => {
+      r.favorita = !r.favorita;
+      cloudWrite(`recipes/${id}`, 'PATCH', { favorita: r.favorita || null });
+      if (!r.favorita) delete r.favorita;
+      saveLocal();
+      const b = e.currentTarget;
+      b.textContent = r.favorita ? '⭐ Favorita' : '☆ Favorita';
+      b.classList.toggle('btn-soft', Boolean(r.favorita));
+      b.classList.toggle('btn-ghost', !r.favorita);
+      b.setAttribute('aria-pressed', String(Boolean(r.favorita)));
+      renderRecipes();
+      toast(r.favorita ? '⭐ Añadida a favoritas' : 'Quitada de favoritas');
+    };
     document.getElementById('btnDelRec').onclick = () => openDeleteRecipeModal(id);
   }
 
@@ -5873,7 +5936,8 @@
         image: imgInput.value.trim(),
         ingredients: cleanIngredients,
         steps: document.getElementById('recSteps').value.trim(),
-        author: r.author || cfg.userName || 'Yo'
+        author: r.author || cfg.userName || 'Yo',
+        ...(r.favorita ? { favorita: true } : {})
       };
       data.recipes[id] = rec;
       saveLocal();
