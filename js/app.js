@@ -4584,6 +4584,7 @@
   function closeModalUIOnly() {
     overlay.classList.remove('open');
     sheet.innerHTML = '';
+    if (sheet.classList.contains('cook-sheet')) { sheet.classList.remove('cook-sheet'); setCookWakeLock(false); }
     currentModalDepth = 0;
     currentModalRestore = null;
     modalRestoreStack = [];
@@ -4608,6 +4609,8 @@
       currentModalRestore = onRestore;
     }
 
+    // El modo cocina usa la ventana a pantalla completa; cualquier otra ventana vuelve a la normal.
+    if (sheet.classList.contains('cook-sheet')) { sheet.classList.remove('cook-sheet'); setCookWakeLock(false); }
     sheet.innerHTML = html;
     overlay.classList.add('open');
     const closeBtn = sheet.querySelector('[data-close-modal]');
@@ -5114,6 +5117,7 @@
       ` : ''}
       <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
         <button class="btn btn-primary btn-block" id="btnScheduleRec">📅 Programar en calendario</button>
+        ${(r.ingredients && r.ingredients.length) || r.steps ? `<button class="btn btn-soft btn-block" id="btnCookMode">👩‍🍳 Modo cocina</button>` : ''}
         ${(r.ingredients && r.ingredients.length) ? `<button class="btn btn-soft btn-block" id="btnSendIngShop">🛒 Enviar ingredientes a la compra</button>` : ''}
       </div>
       <div class="row-gap" style="justify-content:space-between; flex-wrap:wrap;">
@@ -5147,6 +5151,8 @@
     if (more) more.onclick = () => { amount = base ? Math.min(40, amount + 1) : Math.min(10, amount + 0.5); refreshServings(); };
 
     document.getElementById('btnScheduleRec').onclick = () => openQuickScheduleModal(r.title, id);
+    const btnCook = document.getElementById('btnCookMode');
+    if (btnCook) btnCook.onclick = () => openCookMode(id, factor());
     const btnSend = document.getElementById('btnSendIngShop');
     if (btnSend) btnSend.onclick = () => openSendIngredientsModal(id, false, factor());
     document.getElementById('btnEditRec').onclick = () => openRecipeForm(id);
@@ -5191,6 +5197,91 @@
         renderInventory();
       }, 8);
     };
+  }
+
+  // ---- Modo cocina: pantalla completa, un paso cada vez en letra grande y la pantalla sin apagarse ----
+  // Los pasos salen de la preparación: una línea por paso (si es un solo párrafo, se parte por frases).
+  function recipeSteps(r) {
+    const lines = String(r.steps || '').split(/\r?\n/).map(s => s.replace(/^\s*(?:paso\s*)?\d+\s*[.)º:-]\s*/i, '').trim()).filter(Boolean);
+    if (lines.length === 1 && lines[0].length > 160) {
+      return lines[0].split(/(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÑ¡¿])/).map(s => s.trim()).filter(Boolean);
+    }
+    return lines;
+  }
+
+  let cookWakeLock = null;
+  async function setCookWakeLock(on) {
+    if (!('wakeLock' in navigator)) return;
+    try {
+      if (on && !cookWakeLock) {
+        cookWakeLock = await navigator.wakeLock.request('screen');
+        cookWakeLock.addEventListener('release', () => { cookWakeLock = null; });
+      } else if (!on && cookWakeLock) {
+        const s = cookWakeLock;
+        cookWakeLock = null;
+        await s.release();
+      }
+    } catch (e) { cookWakeLock = null; }
+  }
+  // Al volver a la app con el modo cocina abierto, se vuelve a pedir que la pantalla no se apague.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && sheet.classList.contains('cook-sheet')) setCookWakeLock(true);
+  });
+
+  function openCookMode(recipeId, factor = 1, step = 0, skipHistory = false) {
+    const r = data.recipes[recipeId];
+    if (!r) return;
+    const steps = recipeSteps(r);
+    const ings = (r.ingredients || []).map(i => formatIng(scaleIng(i, factor))).filter(Boolean);
+    // Pantalla 0 = ingredientes; 1..N = pasos.
+    const total = steps.length;
+    let page = Math.max(0, Math.min(step, total));
+    const checked = new Set();
+
+    openModal(`
+      <div class="cook-head">
+        <div class="cook-title">👩‍🍳 ${esc(r.title)}</div>
+        <button class="close-x" data-close-modal aria-label="Salir del modo cocina">✕</button>
+      </div>
+      <div class="cook-progress" id="cookProgress"></div>
+      <div class="cook-body" id="cookBody"></div>
+      <div class="cook-nav">
+        <button type="button" class="btn btn-ghost" id="btnCookPrev">◀ Anterior</button>
+        <button type="button" class="btn btn-primary" id="btnCookNext">Siguiente ▶</button>
+      </div>
+    `, { skipHistory, onRestore: () => openCookMode(recipeId, factor, page, true) });
+    sheet.classList.add('cook-sheet');
+    setCookWakeLock(true);
+
+    const body = document.getElementById('cookBody');
+    const progress = document.getElementById('cookProgress');
+    const prev = document.getElementById('btnCookPrev');
+    const next = document.getElementById('btnCookNext');
+    const render = () => {
+      if (page === 0) {
+        progress.textContent = total ? `Ingredientes · luego ${total} paso${total === 1 ? '' : 's'}` : 'Ingredientes';
+        body.innerHTML = ings.length
+          ? `<ul class="cook-ings">${ings.map((t, i) => `
+              <li><label><input type="checkbox" class="check-box" data-ing="${i}" ${checked.has(i) ? 'checked' : ''} /> <span>${esc(t)}</span></label></li>`).join('')}</ul>
+             <p class="settings-hint">Marca lo que ya tienes preparado.</p>`
+          : '<p class="cook-step">Esta receta no tiene ingredientes apuntados.</p>';
+        body.querySelectorAll('[data-ing]').forEach(cb => {
+          cb.onchange = () => { const i = Number(cb.dataset.ing); if (cb.checked) checked.add(i); else checked.delete(i); };
+        });
+      } else {
+        progress.textContent = `Paso ${page} de ${total}`;
+        body.innerHTML = `<p class="cook-step">${esc(steps[page - 1])}</p>`;
+      }
+      prev.disabled = page === 0;
+      next.textContent = page >= total ? '✓ Terminar' : (page === 0 ? 'Empezar ▶' : 'Siguiente ▶');
+    };
+    prev.onclick = () => { if (page > 0) { page--; render(); } };
+    next.onclick = () => {
+      if (page >= total) { closeModal(); toast('👩‍🍳 ¡Que aproveche!'); return; }
+      page++;
+      render();
+    };
+    render();
   }
 
   function openSendIngredientsModal(recipeId, skipHistory = false, factor = 1) {
