@@ -4,6 +4,22 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#ea580c" />
+  <meta name="color-scheme" content="light dark" />
+  <!-- Fondo y aspecto (claro/oscuro) desde el primer instante, antes de que cargue nada más:
+       así no hay destello blanco al abrir la app en modo oscuro. -->
+  <style>
+    html { background: #f8fafc; }
+    @media (prefers-color-scheme: dark) { html:not([data-theme="light"]) { background: #0f172a; } }
+    html[data-theme="dark"] { background: #0f172a; }
+  </style>
+  <script>
+    (function () {
+      try {
+        var t = (JSON.parse(localStorage.getItem('nuestra_cocina_cfg_v1') || '{}') || {}).theme;
+        if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    })();
+  </script>
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Nuestra Cocina" />
   <title>Nuestra Cocina · Planificador Familiar</title>
