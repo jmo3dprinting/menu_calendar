@@ -829,6 +829,10 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
 
 /* Shopping List */
 .shop-add-grid { display: grid; grid-template-columns: 1fr 86px; gap: 8px; margin-bottom: 8px; }
+.shop-add-grid.has-mic { grid-template-columns: 1fr 70px 44px; }
+.mic-btn { padding: 0; font-size: 1.15rem; border-radius: 12px; }
+.mic-btn.listening { background: var(--danger); color: #fff; animation: micPulse 1s ease-in-out infinite; }
+@keyframes micPulse { 50% { transform: scale(1.08); } }
 .shop-cat-row { display: flex; gap: 8px; align-items: center; }
 .shop-cat-wrap { position: relative; flex: 1; min-width: 0; }
 .auto-cat-badge {
