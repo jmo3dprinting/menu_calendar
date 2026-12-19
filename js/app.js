@@ -1572,7 +1572,8 @@
   }
 
   // Pone, mueve o quita el recordatorio de una tarea según su hora y estado.
-  function syncTaskReminder(dateKey, taskId, task) {
+  // opts.skipTaskWrite: no guarda la tarea en la nube (quien llama la guarda entera justo después).
+  function syncTaskReminder(dateKey, taskId, task, opts = {}) {
     if (!isCloudEnabled() || !task) return;
     const wanted = (task.time && task.avisar !== false && !task.done) ? utcMinuteKey(dateKey, task.time) : '';
     const desired = wanted && wanted >= nowMinuteKey() ? wanted : '';
@@ -1585,6 +1586,7 @@
     task.recordatorio = desired || null;
     task.recordatorioFecha = desired ? dateKey : null;
     saveLocal();
+    if (opts.skipTaskWrite) return;
     cloudWrite(`calendar/${dateKey}/tareas/${taskId}`, 'PATCH', { recordatorio: task.recordatorio, recordatorioFecha: task.recordatorioFecha });
   }
 
@@ -2067,12 +2069,16 @@
           data.calendar[toDate][toSlot][id] = entry;
           delete data.calendar[fromDate][fromSlot][id];
 
+          // El recordatorio se prepara antes para que viaje dentro del mismo guardado.
+          if (isTask) syncTaskReminder(toDate, id, entry, { skipTaskWrite: true });
           saveLocal();
-          cloudWrite(`calendar/${fromDate}/${fromSlot}/${id}`, 'DELETE');
-          cloudWrite(`calendar/${toDate}/${toSlot}/${id}`, 'PUT', entry);
+          // Quitar del sitio viejo y poner en el nuevo de una sola vez: o se mueve del todo o no se mueve.
+          cloudWrite('', 'PATCH', {
+            [`calendar/${fromDate}/${fromSlot}/${id}`]: null,
+            [`calendar/${toDate}/${toSlot}/${id}`]: entry
+          });
 
           if (isTask) {
-            syncTaskReminder(toDate, id, entry);
             emitNotification({
               kind: 'task_moved',
               title: entry.text,
@@ -2507,7 +2513,8 @@
     if (state.calMode === 'month') {
       const monthDate = new Date(today.getFullYear(), today.getMonth() + state.monthOffset, 1);
       const fmtMonth = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' });
-      document.getElementById('periodTitle').textContent = fmtMonth.format(monthDate);
+      const monthStr = fmtMonth.format(monthDate); // «diciembre de 2026» → «Diciembre de 2026»
+      document.getElementById('periodTitle').textContent = monthStr.charAt(0).toUpperCase() + monthStr.slice(1);
     } else {
       const fmtShort = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' });
       document.getElementById('periodTitle').textContent = `${fmtShort.format(mon)} – ${fmtShort.format(sun)}`;
@@ -2666,7 +2673,12 @@
   }
 
   document.getElementById('btnCalModeDay').onclick = () => navigateState({ calMode: 'day' });
-  document.getElementById('btnCalModeWeek').onclick = () => navigateState({ calMode: 'week' });
+  document.getElementById('btnCalModeWeek').onclick = () => {
+    navigateState({ calMode: 'week' });
+    // Al entrar en Semana se ve el día elegido (hoy si no se ha tocado nada), no siempre el lunes.
+    scrollWeekToDate(state.selectedDate);
+    requestAnimationFrame(() => scrollWeekToDate(state.selectedDate));
+  };
   document.getElementById('btnCalModeMonth').onclick = () => {
     syncOffsetsToSelected();
     navigateState({ calMode: 'month' });
@@ -4746,8 +4758,32 @@
     const btnSend = document.getElementById('btnSendIngShop');
     if (btnSend) btnSend.onclick = () => openSendIngredientsModal(id, false, factor());
     document.getElementById('btnEditRec').onclick = () => openRecipeForm(id);
-    document.getElementById('btnDelRec').onclick = () => {
-      if (!confirm(`¿Eliminar "${r.title}"?`)) return;
+    document.getElementById('btnDelRec').onclick = () => openDeleteRecipeModal(id);
+  }
+
+  // Confirmar el borrado de una receta con una ventana de la app (encima de la receta).
+  // «Cancelar», la ✕ y el botón atrás vuelven a la receta.
+  function openDeleteRecipeModal(id, skipHistory = false) {
+    const r = data.recipes[id];
+    if (!r) return;
+    openModal(`
+      <div class="modal-head">
+        <h2>🗑️ Eliminar receta</h2>
+        <button class="close-x" id="btnDelRecX" aria-label="Cancelar">✕</button>
+      </div>
+      <p style="margin-top:0;">¿Eliminar <strong>${esc(r.title)}</strong>? Durante unos segundos podrás deshacerlo.</p>
+      <div class="row-gap" style="margin-top:12px;">
+        <button type="button" class="btn btn-ghost" id="btnDelRecNo" style="flex:1;">Cancelar</button>
+        <button type="button" class="btn btn-danger" id="btnDelRecYes" style="flex:1.4;">🗑️ Sí, eliminar</button>
+      </div>
+    `, { skipHistory, onRestore: () => openDeleteRecipeModal(id, true) });
+
+    const back = () => history.back();
+    document.getElementById('btnDelRecX').onclick = back;
+    document.getElementById('btnDelRecNo').onclick = back;
+    document.getElementById('btnDelRecYes').onclick = () => {
+      const snapshot = data.recipes[id];
+      if (!snapshot) { closeModal(); return; }
       delete data.recipes[id];
       saveLocal();
       cloudWrite(`recipes/${id}`, 'DELETE');
@@ -4755,7 +4791,13 @@
       renderRecipes();
       renderCalendar();
       renderInventory();
-      toast('Receta eliminada');
+      showUndoPopup(`🗑️ "${snapshot.title}" eliminada`, () => {
+        data.recipes[id] = snapshot;
+        cloudWrite(`recipes/${id}`, 'PUT', snapshot);
+        renderRecipes();
+        renderCalendar();
+        renderInventory();
+      }, 8);
     };
   }
 
@@ -4839,6 +4881,10 @@
         </select>
         <label>Añadir tarea previa opcional (ej. poner en remojo)</label>
         <input type="text" id="schedTask" placeholder="Opcional: ej. Sacar del congelador" />
+        <div class="seg-toggle" id="schedTaskWhen" style="grid-template-columns:1fr 1fr; margin:8px 0 0;" role="group" aria-label="Cuándo va la tarea previa">
+          <button type="button" class="seg-btn active" data-when="antes">🌙 El día antes</button>
+          <button type="button" class="seg-btn" data-when="mismo">📅 El mismo día</button>
+        </div>
         <div style="margin-top:16px;">
           <button type="submit" class="btn btn-primary btn-block">Asignar al calendario</button>
         </div>
@@ -4848,11 +4894,30 @@
       onRestore: () => openQuickScheduleModal(title, recipeId, true)
     });
 
+    // La tarea previa (remojo, descongelar...) va por defecto el día antes de la comida.
+    let taskWhen = 'antes';
+    sheet.querySelectorAll('#schedTaskWhen [data-when]').forEach(b => {
+      b.onclick = () => {
+        taskWhen = b.dataset.when;
+        sheet.querySelectorAll('#schedTaskWhen .seg-btn').forEach(x => x.classList.toggle('active', x === b));
+      };
+    });
+
     document.getElementById('schedForm').onsubmit = (e) => {
       e.preventDefault();
       const dKey = document.getElementById('schedDate').value;
       const slot = document.getElementById('schedSlot').value;
       const prepTask = document.getElementById('schedTask').value.trim();
+      let taskKey = dKey;
+      let taskNote = '';
+      if (prepTask && taskWhen === 'antes') {
+        const prev = parseDateKey(dKey);
+        prev.setDate(prev.getDate() - 1);
+        const prevKey = toDateKey(prev);
+        // Si el día antes ya ha pasado, nadie vería la tarea: se queda el mismo día de la comida.
+        if (prevKey < toDateKey(new Date())) taskNote = ' (el día antes ya pasó)';
+        else taskKey = prevKey;
+      }
 
       data.calendar[dKey] = data.calendar[dKey] || {};
       data.calendar[dKey][slot] = data.calendar[dKey][slot] || {};
@@ -4877,14 +4942,15 @@
           author: cfg.userName || 'Yo',
           authorClientId: MY_CLIENT_ID
         };
-        data.calendar[dKey].tareas = data.calendar[dKey].tareas || {};
-        data.calendar[dKey].tareas[tid] = tEntry;
-        cloudWrite(`calendar/${dKey}/tareas/${tid}`, 'PUT', tEntry);
+        data.calendar[taskKey] = data.calendar[taskKey] || {};
+        data.calendar[taskKey].tareas = data.calendar[taskKey].tareas || {};
+        data.calendar[taskKey].tareas[tid] = tEntry;
+        cloudWrite(`calendar/${taskKey}/tareas/${tid}`, 'PUT', tEntry);
 
         emitNotification({
           kind: 'task_created',
           title: taskText,
-          date: dKey,
+          date: taskKey,
           slot: 'tareas',
           targetAuthor: '',
           targetClientId: ''
@@ -4896,24 +4962,35 @@
       saveLocal();
       closeModal();
       renderCalendar();
-      toast('Asignado al calendario');
+      const slotLabel = SLOTS.find(s => s.key === slot)?.label || 'Comida';
+      toast(prepTask
+        ? `${slotLabel}: ${formatShortDateKey(dKey)} · tarea: ${formatShortDateKey(taskKey)}${taskNote}`
+        : 'Asignado al calendario', prepTask ? 4000 : 2600);
     };
   }
 
+  // Encoge la foto a 480 px como mucho. Devuelve null si el móvil no puede abrirla (p. ej. HEIC o archivo dañado).
   function compressImage(file) {
     return new Promise((resolve) => {
       const reader = new FileReader();
+      reader.onerror = () => resolve(null);
       reader.onload = (ev) => {
         const img = new Image();
+        img.onerror = () => resolve(null);
         img.onload = () => {
-          const maxSide = 480;
-          let w = img.width, h = img.height;
-          if (w > h && w > maxSide) { h = Math.round(h * maxSide / w); w = maxSide; }
-          else if (h >= w && h > maxSide) { w = Math.round(w * maxSide / h); h = maxSide; }
-          const canvas = document.createElement('canvas');
-          canvas.width = w; canvas.height = h;
-          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-          resolve(canvas.toDataURL('image/jpeg', 0.72));
+          try {
+            const maxSide = 480;
+            let w = img.width, h = img.height;
+            if (!w || !h) { resolve(null); return; }
+            if (w > h && w > maxSide) { h = Math.round(h * maxSide / w); w = maxSide; }
+            else if (h >= w && h > maxSide) { w = Math.round(w * maxSide / h); h = maxSide; }
+            const canvas = document.createElement('canvas');
+            canvas.width = w; canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', 0.72));
+          } catch (err) {
+            resolve(null);
+          }
         };
         img.src = ev.target.result;
       };
@@ -5120,6 +5197,13 @@
       if (!file) return;
       toast('Optimizando foto...');
       const dataUrl = await compressImage(file);
+      if (!dataUrl) {
+        // No se toca la foto que hubiera: solo se avisa y se deja elegir otra.
+        e.target.value = '';
+        toast('⚠️ No se pudo usar esa foto. Prueba con otra (JPG o PNG).', 4500);
+        return;
+      }
+      toast('📷 Foto lista');
       imgInput.value = dataUrl;
       preview.src = dataUrl;
       preview.style.display = 'block';

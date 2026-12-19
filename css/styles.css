@@ -59,6 +59,12 @@
   --c-tareas-btn: #fce7f3;
   --entry-bg: rgba(255, 255, 255, 0.92);
   --entry-border: rgba(15, 23, 42, 0.07);
+  /* Botón «Entrar con Google» y error de la pantalla de entrada (en oscuro: colores oficiales de Google) */
+  --google-bg: #ffffff;
+  --google-bg-active: #f3f4f6;
+  --google-text: #1f2937;
+  --google-border: #d1d5db;
+  --welcome-error-text: #b91c1c;
   color-scheme: light;
 }
 
@@ -113,6 +119,11 @@
     --c-tareas-btn: #4a1532;
     --entry-bg: rgba(15, 23, 42, 0.55);
     --entry-border: rgba(255, 255, 255, 0.08);
+    --google-bg: #131314;
+    --google-bg-active: #1f1f21;
+    --google-text: #e3e3e3;
+    --google-border: #8e918f;
+    --welcome-error-text: #fca5a5;
     color-scheme: dark;
   }
 }
@@ -163,6 +174,11 @@ html[data-theme="dark"] {
   --c-tareas-btn: #4a1532;
   --entry-bg: rgba(15, 23, 42, 0.55);
   --entry-border: rgba(255, 255, 255, 0.08);
+  --google-bg: #131314;
+  --google-bg-active: #1f1f21;
+  --google-text: #e3e3e3;
+  --google-border: #8e918f;
+  --welcome-error-text: #fca5a5;
   color-scheme: dark;
 }
 
@@ -172,7 +188,7 @@ html[data-theme="dark"] {
 html[data-text="grande"] { font-size: 112.5%; }
 html[data-text="muy-grande"] { font-size: 125%; }
 /* Se puede ampliar con dos dedos, pero el doble toque no hace zoom (estorbaría al pulsar botones). */
-html { touch-action: manipulation; }
+html { touch-action: manipulation; background: var(--bg); }
 
 body {
   margin: 0;
@@ -357,7 +373,7 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
   margin-bottom: 10px;
   touch-action: pan-y;
 }
-.week-title { font-weight: 700; font-size: 0.95rem; text-align: center; flex: 1; text-transform: capitalize; }
+.week-title { font-weight: 700; font-size: 0.95rem; text-align: center; flex: 1; }
 .week-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
 .week-actions .btn { flex: 1 1 auto; white-space: nowrap; }
 .seg-toggle {
@@ -1314,7 +1330,7 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
   background: #1e293b;
   color: #fff;
   padding: 9px 16px;
-  border-radius: 999px;
+  border-radius: 18px; /* píldora si cabe en una línea; esquinas redondeadas si ocupa varias */
   font-size: 0.84rem;
   font-weight: 600;
   z-index: 200;
@@ -1322,10 +1338,16 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
   pointer-events: none;
   transition: opacity 0.2s;
   box-shadow: 0 4px 14px rgba(0,0,0,0.2);
-  white-space: nowrap;
+  /* Los mensajes largos ocupan hasta 3 líneas en vez de cortarse con «…» */
+  width: max-content;
   max-width: calc(100vw - 24px);
+  text-align: center;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 .toast.show { opacity: 1; }
 
@@ -1375,19 +1397,19 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
   align-items: center;
   justify-content: center;
   gap: 10px;
-  background: var(--card);
-  color: #1f2937;
-  border: 1px solid #d1d5db;
+  background: var(--google-bg);
+  color: var(--google-text);
+  border: 1px solid var(--google-border);
   font-weight: 700;
   padding: 12px 14px;
 }
-.btn-google:active { background: #f3f4f6; }
+.btn-google:active { background: var(--google-bg-active); }
 .welcome-error {
   margin-top: 12px;
   padding: 9px 11px;
   border-radius: 10px;
   background: var(--danger-softer);
-  color: #b91c1c;
+  color: var(--welcome-error-text);
   font-size: 0.82rem;
 }
 .welcome-skip {
