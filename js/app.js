@@ -2513,7 +2513,8 @@
     if (state.calMode === 'month') {
       const monthDate = new Date(today.getFullYear(), today.getMonth() + state.monthOffset, 1);
       const fmtMonth = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' });
-      document.getElementById('periodTitle').textContent = fmtMonth.format(monthDate);
+      const monthStr = fmtMonth.format(monthDate); // «diciembre de 2026» → «Diciembre de 2026»
+      document.getElementById('periodTitle').textContent = monthStr.charAt(0).toUpperCase() + monthStr.slice(1);
     } else {
       const fmtShort = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' });
       document.getElementById('periodTitle').textContent = `${fmtShort.format(mon)} – ${fmtShort.format(sun)}`;
