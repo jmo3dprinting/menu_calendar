@@ -712,6 +712,20 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
 .paste-ing-row { display: flex; gap: 8px; font-size: 0.84rem; }
 .paste-ing-qty { min-width: 92px; color: var(--primary-dark); font-weight: 700; }
 
+.propose-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; }
+.propose-row {
+  display: grid;
+  grid-template-columns: 78px 1fr auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.propose-when { font-size: 0.76rem; font-weight: 700; color: var(--muted); }
+.propose-dish { font-weight: 600; font-size: 0.88rem; }
+
 .share-preview {
   white-space: pre-wrap;
   font-family: inherit;
@@ -829,6 +843,10 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
 
 /* Shopping List */
 .shop-add-grid { display: grid; grid-template-columns: 1fr 86px; gap: 8px; margin-bottom: 8px; }
+.shop-add-grid.has-mic { grid-template-columns: 1fr 70px 44px; }
+.mic-btn { padding: 0; font-size: 1.15rem; border-radius: 12px; }
+.mic-btn.listening { background: var(--danger); color: #fff; animation: micPulse 1s ease-in-out infinite; }
+@keyframes micPulse { 50% { transform: scale(1.08); } }
 .shop-cat-row { display: flex; gap: 8px; align-items: center; }
 .shop-cat-wrap { position: relative; flex: 1; min-width: 0; }
 .auto-cat-badge {

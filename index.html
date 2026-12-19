@@ -115,6 +115,7 @@
           <button class="btn btn-soft btn-sm" id="btnShareWeek">📲 Compartir menú</button>
           <button class="btn btn-soft btn-sm" id="btnWeekShop">🛒 Compra del menú</button>
           <button class="btn btn-soft btn-sm" id="btnCopyWeek">📋 Repetir semana</button>
+          <button class="btn btn-soft btn-sm" id="btnProposeMenu">✨ Proponer menú</button>
         </div>
         <div class="seg-toggle" id="weekLayoutToggle" role="group" aria-label="Cómo ver la semana" style="grid-template-columns:1fr 1fr; margin-bottom:8px;">
           <button type="button" class="seg-btn" data-week-layout="lista">☰ Lista</button>
@@ -168,6 +169,7 @@
         <div class="shop-add-grid">
           <input type="text" id="shopInput" placeholder="¿Qué hace falta comprar?" autocomplete="off" required />
           <input type="text" id="shopQty" placeholder="Cant." />
+          <button type="button" class="btn btn-soft mic-btn" id="btnShopMic" title="Dictar con la voz" aria-label="Dictar con la voz" hidden>🎤</button>
         </div>
         <div class="shop-suggest" id="shopSuggest" role="listbox" aria-label="Sugerencias" hidden></div>
         <div class="shop-cat-row">
@@ -188,6 +190,7 @@
         <div class="shop-dup-hint" id="shopDupHint" role="status" hidden></div>
       </form>
       <button type="button" class="btn btn-ghost btn-sm btn-block" id="btnShopFromMenu" style="margin-top:10px;">📅 Añadir lo que falta para el menú de la semana</button>
+      <button type="button" class="btn btn-soft btn-sm btn-block" id="btnShopTrip" style="margin-top:8px;">🛒 Voy al súper (avisar a la familia)</button>
       <label class="switch-row" id="keepAwakeRow" style="margin-top:10px;" hidden>
         <span style="font-size:0.85rem;">💡 No apagar la pantalla mientras compro</span>
         <input type="checkbox" id="keepAwakeToggle" />
@@ -272,6 +275,14 @@
     <div class="row-gap" style="margin-bottom:10px;">
       <input type="search" id="recipeSearch" placeholder="Buscar receta, ingrediente o tag..." />
       <button class="btn btn-primary" id="btnNewRecipe" style="white-space:nowrap;">+ Nueva</button>
+    </div>
+    <div class="row-gap" style="margin-bottom:8px;">
+      <button type="button" class="chip" id="btnRecipeFavs" aria-pressed="false">⭐ Favoritas</button>
+      <select id="recipeSort" aria-label="Ordenar recetas" style="flex:1; min-width:0; padding:6px 8px; font-size:0.82rem;">
+        <option value="nombre">Orden: A–Z</option>
+        <option value="antigua">Orden: hace más tiempo</option>
+        <option value="reciente">Orden: hechas hace poco</option>
+      </select>
     </div>
     <div class="row-gap" style="justify-content:space-between; margin-bottom:6px;">
       <span id="recipeFilterSummary" style="font-size:0.78rem; color:var(--muted); font-weight:600;">Filtrar por tags</span>

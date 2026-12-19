@@ -659,6 +659,12 @@
           icon: '📋',
           text: `${actor} repitió el menú en la semana del ${n.title}`
         };
+      case 'menu_proposed':
+        return { icon: '✨', text: `${actor} preparó el menú de la semana del ${n.title}` };
+      case 'shop_trip':
+        return { icon: '🛒', text: `${actor} va al súper: añade a la compra lo que falte` };
+      case 'shop_added':
+        return { icon: '🛒', text: `${actor} añadió a la compra: ${n.title}` };
       default:
         return { icon: '🔔', text: `${actor} actualizó el calendario` };
     }
@@ -669,6 +675,7 @@
     if (!n) return {};
     if (n.kind === 'recipe_added') return n.recipeId ? { receta: n.recipeId } : { ir: 'recetas' };
     if (n.kind === 'cooked_added') return { ir: 'inventario' };
+    if (n.kind === 'shop_trip' || n.kind === 'shop_added') return { ir: 'compra' };
     const dia = n.toDate || n.date;
     return /^\d{4}-\d{2}-\d{2}$/.test(dia || '') ? { dia } : {};
   }
@@ -687,7 +694,8 @@
     const receta = params.get('receta');
     if (receta && /^[-\w]{1,40}$/.test(receta)) return { receta };
     const ir = params.get('ir');
-    if (['calendario', 'compra', 'inventario', 'recetas'].includes(ir)) return { ir };
+    // nuevo=1: acceso directo «Añadir a la compra» (deja el cuadro listo para escribir).
+    if (['calendario', 'compra', 'inventario', 'recetas'].includes(ir)) return params.get('nuevo') === '1' ? { ir, nuevo: true } : { ir };
     return null;
   }
 
@@ -704,7 +712,15 @@
       if (data.recipes[t.receta]) openRecipeDetail(t.receta);
     } else if (t.ir) {
       const tab = { calendario: 'calendar', compra: 'shopping', inventario: 'inventory', recetas: 'recipes' }[t.ir];
+      if (tab === 'calendar') {
+        state.selectedDate = toDateKey(new Date());
+        syncOffsetsToSelected();
+      }
       navigateState(tab === 'inventory' ? { activeTab: tab, invSubTab: 'cooked' } : { activeTab: tab });
+      if (tab === 'shopping' && t.nuevo) {
+        window.scrollTo(0, 0);
+        setTimeout(() => document.getElementById('shopInput').focus(), 150);
+      }
     }
   }
 
@@ -2169,7 +2185,7 @@
         <span class="drag-handle" title="Mantén pulsado para mover" data-drag-date="${esc(dateKey)}" data-drag-slot="${esc(slotKey)}" data-drag-id="${esc(id)}">⋮⋮</span>
         <div class="entry-main">
           <div class="entry-title ${hasRecipe ? 'entry-link' : 'entry-editable'}">${hasRecipe ? '📖 ' : ''}${esc(item.title)}</div>
-          ${compact ? '' : `<div class="entry-meta">por ${esc(item.author || 'Casa')}</div>`}
+          ${compact ? '' : `<div class="entry-meta">por ${esc(item.author || 'Casa')}${item.comensales ? ` · 👥 ${esc(item.comensales)}` : ''}</div>`}
         </div>
         ${compact ? '' : '<button class="btn btn-ghost btn-xs" title="Editar" aria-label="Editar">✏️</button>'}
         <button class="btn btn-ghost btn-xs" title="Eliminar" aria-label="Eliminar">✕</button>
@@ -2395,6 +2411,7 @@
           <label>Plato</label>
           <input type="text" id="editTitle" value="${esc(item.title)}" maxlength="200" required />
           <div id="editLinkedWrap"></div>
+          ${dinersFieldHtml('editDiners', item.comensales || '')}
         `}
         <div class="row-gap" style="align-items:flex-end;">
           <div style="flex:1;">
@@ -2465,7 +2482,7 @@
       } else {
         const title = document.getElementById('editTitle').value.trim();
         if (!title) return;
-        changes = { title, recipeId };
+        changes = { title, recipeId, comensales: readDiners('editDiners') };
       }
       const newDate = document.getElementById('editDate').value || dateKey;
       const newSlot = isTask ? slotKey : (document.getElementById('editSlot').value || slotKey);
@@ -2866,6 +2883,21 @@
     return days;
   }
 
+  // Cuántos comen en una comida: lo puesto en esa comida o, si no, lo normal de la casa (⚙️, en este móvil).
+  function mealDiners(entry) {
+    const n = Number(entry && entry.comensales) || Number(cfg.comensales) || 0;
+    return n > 0 ? Math.min(30, Math.round(n)) : 0;
+  }
+  function dinersFieldHtml(id, value) {
+    return `
+      <label>👥 Cuántos coméis (opcional)</label>
+      <input type="number" id="${id}" min="1" max="30" inputmode="numeric" value="${value ? esc(value) : ''}" placeholder="${cfg.comensales ? `Normalmente ${esc(cfg.comensales)}` : 'Ej. 4'}" />`;
+  }
+  function readDiners(id) {
+    const n = Math.round(Number(document.getElementById(id)?.value) || 0);
+    return n >= 1 && n <= 30 ? n : null;
+  }
+
   function weekShoppingList(weekOffset) {
     const groups = [];
     const noRecipe = [];
@@ -2874,13 +2906,17 @@
         Object.values(data.calendar[day]?.[slot] || {}).forEach(entry => {
           const r = entry && entry.recipeId && data.recipes[entry.recipeId];
           if (!r) { if (entry && entry.title) noRecipe.push(`${entry.title} (${formatShortDateKey(day)})`); return; }
+          // Si la receta dice para cuántos es y sabemos cuántos comen, se recalculan las cantidades.
+          const diners = mealDiners(entry);
+          const factor = diners && Number(r.raciones) > 0 ? diners / Number(r.raciones) : 1;
           (r.ingredients || []).forEach(ing => {
             const o = normalizeIng(ing);
             if (!o.name || BASIC_INGREDIENT_RE.test(norm(o.name))) return;
             let g = groups.find(x => sameExactProduct(x.name, o.name));
             if (!g) { g = { name: o.name, totals: {}, texts: [], dishes: new Set() }; groups.push(g); }
-            g.dishes.add(r.title);
+            g.dishes.add(factor !== 1 ? `${r.title} (${diners} pers.)` : r.title);
             let n = parseQty(o.qty), unit = o.unit || '';
+            if (n !== null) n *= factor;
             if (unit === 'al gusto' || n === null) {
               const t = getIngQtyText(o);
               if (t && !g.texts.includes(t)) g.texts.push(t);
@@ -2939,7 +2975,7 @@
         <button type="button" class="btn btn-ghost btn-sm" id="btnWSNext" aria-label="Semana siguiente">▶</button>
       </div>
       ${groups.length ? `
-        <p class="settings-hint" style="margin-top:0;">Ingredientes de las recetas programadas esa semana. Lo que ya tenéis sale sin marcar.</p>
+        <p class="settings-hint" style="margin-top:0;">Ingredientes de las recetas programadas esa semana${cfg.comensales ? `, calculados para ${esc(cfg.comensales)} (o los que pusisteis en cada comida)` : ''}. Lo que ya tenéis sale sin marcar.</p>
         <div style="max-height:46vh; overflow-y:auto; margin-bottom:10px;">${rows}</div>
         <button type="button" class="btn btn-primary btn-block" id="btnWSAdd">Añadir marcados a la compra</button>
       ` : `<div class="empty-msg">No hay recetas con ingredientes programadas esa semana.<br>Pon comidas eligiendo una receta guardada para que salgan aquí.</div>`}
@@ -2978,6 +3014,138 @@
 
   document.getElementById('btnWeekShop').onclick = () => openWeekShoppingModal(state.weekOffset);
   document.getElementById('btnCopyWeek').onclick = () => openCopyWeekModal();
+  document.getElementById('btnProposeMenu').onclick = () => openProposeMenuModal();
+
+  // ---------------- PROPONER EL MENÚ DE LA SEMANA ----------------
+  // Rellena las comidas y cenas vacías (de hoy en adelante) con recetas. Puntúa cada receta:
+  // favorita, hace tiempo que no se hace, se puede cocinar con lo que hay en casa; no repite en la semana.
+  const NOT_MAIN_DISH_RE = /postre|dulce|bebida|c[oó]ctel|salsa|aderezo|dip|aperitivo|picar|tapa|pincho|guarnici|acompa|b[aá]sico|fondo de despensa|masa|panader|desayuno|merienda/i;
+
+  function menuCandidates() {
+    const all = Object.entries(data.recipes || {}).filter(([, r]) => r && r.title);
+    // Solo platos «de comer»: fuera postres, salsas, bebidas... (si quedan muy pocas, valen todas).
+    const mains = all.filter(([, r]) => !getRecipeTags(r).some(t => NOT_MAIN_DISH_RE.test(t)));
+    return mains.length >= 3 ? mains : all;
+  }
+
+  function recipeMenuScore(id, r, last, pantryNames, jitter = 0) {
+    let score = 10 + jitter; // un poco de azar para que no salga siempre lo mismo
+    if (r.favorita) score += 15;
+    const days = last[id] ? daysSince(last[id]) : null;
+    score += days === null ? 18 : Math.min(days, 60) / 3;
+    if (days !== null && days < 5) score -= 25; // hecha hace nada
+    const ings = (r.ingredients || []).map(getIngName).filter(n => n && !BASIC_INGREDIENT_RE.test(norm(n)));
+    if (ings.length && pantryNames.length) {
+      const have = ings.filter(n => pantryNames.some(p => sameProduct(p, n))).length;
+      score += (have / ings.length) * 15;
+    }
+    return score;
+  }
+
+  function openProposeMenuModal(skipHistory = false, keep = null) {
+    const weekOffset = state.weekOffset;
+    const days = weekRange(weekOffset).filter(k => k >= toDateKey(new Date()));
+    const fmt = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric' });
+    const cands = menuCandidates();
+    const last = lastMadeMap();
+    const pantryNames = Object.values(data.inventory.pantry || {}).map(p => p && p.name).filter(Boolean);
+    // Lo que ya está puesto esta semana no se propone otra vez.
+    const planned = new Set();
+    weekRange(weekOffset).forEach(k => ['desayuno', 'comida', 'cena'].forEach(s =>
+      Object.values(data.calendar[k]?.[s] || {}).forEach(e => e && e.recipeId && planned.add(e.recipeId))));
+
+    const st = keep || { slots: { comida: true, cena: true }, picks: null, jitter: {} };
+    const ranked = cands
+      .filter(([id]) => !planned.has(id))
+      .map(([id, r]) => {
+        if (st.jitter[id] === undefined) st.jitter[id] = Math.random() * 6;
+        return { id, r, score: recipeMenuScore(id, r, last, pantryNames, st.jitter[id]) };
+      })
+      .sort((a, b) => b.score - a.score);
+
+    if (!st.picks) {
+      st.picks = [];
+      const used = new Set();
+      days.forEach(day => ['comida', 'cena'].forEach(slot => {
+        if (!st.slots[slot] || Object.keys(data.calendar[day]?.[slot] || {}).length) return;
+        const pick = ranked.find(c => !used.has(c.id));
+        if (!pick) return;
+        used.add(pick.id);
+        st.picks.push({ day, slot, id: pick.id });
+      }));
+    }
+
+    const slotInfo = (k) => SLOTS.find(s => s.key === k);
+    openModal(`
+      <div class="modal-head">
+        <h2>✨ Proponer menú</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      ${!cands.length ? '<div class="empty-msg">Aún no hay recetas. Añade algunas en la pestaña Recetas y la app podrá proponer el menú.</div>' : `
+        <p class="settings-hint" style="margin-top:0;">Para las comidas vacías de esta semana (de hoy en adelante). Primero favoritas, lo que hace tiempo que no hacéis y lo que se puede cocinar con lo que hay en casa.</p>
+        <div class="row-gap" style="margin-bottom:8px;">
+          <label class="chip ${st.slots.comida ? 'active' : ''}" style="margin:0;"><input type="checkbox" id="pmComida" ${st.slots.comida ? 'checked' : ''} hidden />🍽️ Comidas</label>
+          <label class="chip ${st.slots.cena ? 'active' : ''}" style="margin:0;"><input type="checkbox" id="pmCena" ${st.slots.cena ? 'checked' : ''} hidden />🌙 Cenas</label>
+        </div>
+        ${st.picks.length ? `<div class="propose-list">${st.picks.map((p, i) => `
+          <div class="propose-row">
+            <div class="propose-when">${esc(fmt.format(parseDateKey(p.day)))} · ${slotInfo(p.slot).icon}</div>
+            <div class="propose-dish">${data.recipes[p.id]?.favorita ? '⭐ ' : ''}${esc(data.recipes[p.id]?.title || '')}</div>
+            <button type="button" class="btn btn-ghost btn-xs" data-swap="${i}" title="Otra receta" aria-label="Cambiar por otra receta">🔄</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-drop="${i}" title="Quitar" aria-label="Quitar esta propuesta">✕</button>
+          </div>`).join('')}</div>
+          <button type="button" class="btn btn-primary btn-block" id="btnProposeSave" style="margin-top:12px;">Poner ${st.picks.length} en el calendario</button>`
+        : '<div class="empty-msg">No hay huecos que rellenar esta semana (o no quedan recetas sin poner).</div>'}
+      `}
+    `, { skipHistory, onRestore: () => openProposeMenuModal(true, st) });
+    if (!cands.length) return;
+
+    const reopen = () => openProposeMenuModal(true, st);
+    ['comida', 'cena'].forEach(slot => {
+      const cb = document.getElementById(slot === 'comida' ? 'pmComida' : 'pmCena');
+      cb.onchange = () => { st.slots[slot] = cb.checked; st.picks = null; reopen(); };
+    });
+    sheet.querySelectorAll('[data-swap]').forEach(b => {
+      b.onclick = () => {
+        const i = Number(b.dataset.swap);
+        const used = new Set(st.picks.map(p => p.id));
+        const order = ranked.filter(c => !used.has(c.id));
+        if (!order.length) { toast('No quedan más recetas para cambiar'); return; }
+        // Siguiente en la lista (vuelve a empezar al llegar al final), para poder ir viendo opciones.
+        st.swapIndex = ((st.swapIndex || 0) + 1) % order.length;
+        st.picks[i].id = order[(st.swapIndex - 1 + order.length) % order.length].id;
+        reopen();
+      };
+    });
+    sheet.querySelectorAll('[data-drop]').forEach(b => {
+      b.onclick = () => { st.picks.splice(Number(b.dataset.drop), 1); reopen(); };
+    });
+    const save = document.getElementById('btnProposeSave');
+    if (save) save.onclick = () => {
+      const updates = {};
+      st.picks.forEach(p => {
+        const r = data.recipes[p.id];
+        if (!r) return;
+        const id = uid();
+        const entry = { title: r.title, recipeId: p.id, author: cfg.userName || 'Yo', authorClientId: MY_CLIENT_ID };
+        if (cfg.comensales) entry.comensales = Number(cfg.comensales);
+        data.calendar[p.day] = data.calendar[p.day] || {};
+        data.calendar[p.day][p.slot] = data.calendar[p.day][p.slot] || {};
+        data.calendar[p.day][p.slot][id] = entry;
+        updates[`calendar/${p.day}/${p.slot}/${id}`] = entry;
+      });
+      const n = Object.keys(updates).length;
+      if (!n) { closeModal(); return; }
+      saveLocal();
+      cloudWrite('', 'PATCH', updates);
+      const range = weekRange(weekOffset);
+      const f2 = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' });
+      emitNotification({ kind: 'menu_proposed', title: `${f2.format(parseDateKey(range[0]))} – ${f2.format(parseDateKey(range[6]))}`, date: st.picks[0].day, slot: '', targetAuthor: '', targetClientId: '' });
+      closeModal();
+      renderCalendar();
+      toast(`✨ ${n} ${n === 1 ? 'comida puesta' : 'comidas puestas'} en el calendario`, 3500);
+    };
+  }
   document.getElementById('btnShopFromMenu').onclick = () => openWeekShoppingModal(0);
 
   // Texto del menú de la semana (formato de WhatsApp: *negrita*, _cursiva_).
@@ -3229,6 +3397,92 @@
     document.getElementById('btnAisleDone').onclick = closeModal;
   }
   document.getElementById('btnAisleOrder').onclick = () => openAisleOrderModal();
+
+  // ---- Dictar a la compra con la voz ----
+  // «leche, huevos y pan» → tres artículos, cada uno en su sección. Solo si el navegador sabe escuchar.
+  function splitSpokenList(text) {
+    return String(text || '')
+      .replace(/\s+(?:y|e|también|además)\s+/gi, ',')
+      .split(/[,.;]+/)
+      .map(s => s.trim().replace(/^(?:añade|añadir|apunta|apuntar|comprar|compra|hay que comprar)\s+/i, '').trim())
+      .filter(s => s.length > 1)
+      .map(s => s.charAt(0).toUpperCase() + s.slice(1));
+  }
+
+  (function setupShopMic() {
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const btn = document.getElementById('btnShopMic');
+    if (!Recognition || !btn) return;
+    btn.hidden = false;
+    btn.closest('.shop-add-grid').classList.add('has-mic');
+    let rec = null;
+    btn.onclick = () => {
+      if (rec) { rec.stop(); return; }
+      rec = new Recognition();
+      rec.lang = 'es-ES';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      btn.classList.add('listening');
+      toast('🎤 Te escucho: di lo que hace falta (p. ej. «leche, huevos y pan»)', 4000);
+      rec.onresult = (e) => {
+        const said = e.results[0] && e.results[0][0] ? e.results[0][0].transcript : '';
+        const names = splitSpokenList(said);
+        if (!names.length) { toast('No he entendido nada. Prueba otra vez.'); return; }
+        let added = 0, already = 0;
+        names.forEach(n => { const res = addShoppingItem(n); if (res.status === 'added') added++; else already++; });
+        saveLocal();
+        renderShopping();
+        toast(`🎤 «${said}» · ${shopAddSummary(added, already)}`, 4500);
+      };
+      rec.onerror = (e) => {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('Sin permiso para el micrófono. Actívalo en los ajustes del móvil.', 4500);
+        else if (e.error === 'no-speech') toast('No he oído nada. Prueba otra vez.');
+        else if (e.error !== 'aborted') toast('No se pudo usar el dictado ahora.');
+      };
+      rec.onend = () => { btn.classList.remove('listening'); rec = null; };
+      try { rec.start(); } catch (err) { btn.classList.remove('listening'); rec = null; }
+    };
+  })();
+
+  // ---- Avisos de la compra a la familia ----
+  // «Voy al súper»: avisa al resto para que añada lo que falte (como mucho uno cada 10 minutos).
+  const SHOP_TRIP_COOLDOWN_MS = 10 * 60000;
+  document.getElementById('btnShopTrip').onclick = () => {
+    if (!isCloudEnabled()) { toast('Para avisar a la familia hace falta entrar con Google y estar en una casa', 4000); return; }
+    const since = Date.now() - (cfg.lastShopTrip || 0);
+    if (since < SHOP_TRIP_COOLDOWN_MS) { toast('Ya avisaste hace un momento 👍'); return; }
+    cfg.lastShopTrip = Date.now();
+    saveCfg();
+    emitNotification({ kind: 'shop_trip', title: '', targetAuthor: '', targetClientId: '' });
+    toast('🛒 Avisado: la familia puede añadir lo que falte', 3500);
+  };
+
+  // Lo que se añade a la compra se avisa agrupado: se espera un poco por si se añaden más cosas
+  // y, después de un aviso, no se manda otro hasta pasados 15 minutos (lo de en medio va junto).
+  const SHOP_NOTICE_WAIT_MS = 45000;
+  const SHOP_NOTICE_GAP_MS = 15 * 60000;
+  let shopNoticeNames = [];
+  let shopNoticeTimer = null;
+  function queueShopAddedNotice(name) {
+    if (!isCloudEnabled()) return;
+    if (!shopNoticeNames.includes(name)) shopNoticeNames.push(name);
+    if (shopNoticeTimer) return;
+    const nextAllowed = (cfg.lastShopNotice || 0) + SHOP_NOTICE_GAP_MS;
+    const delay = Math.max(SHOP_NOTICE_WAIT_MS, nextAllowed - Date.now());
+    shopNoticeTimer = setTimeout(sendShopAddedNotice, delay);
+  }
+  function sendShopAddedNotice() {
+    shopNoticeTimer = null;
+    const names = shopNoticeNames.filter(n => findPendingShop(n)); // lo que se borró enseguida no se avisa
+    shopNoticeNames = [];
+    if (!names.length || !isCloudEnabled()) return;
+    const title = names.length <= 3
+      ? names.join(', ').replace(/, ([^,]*)$/, ' y $1')
+      : `${names.slice(0, 3).join(', ')} y ${names.length - 3} más`;
+    cfg.lastShopNotice = Date.now();
+    saveCfg();
+    emitNotification({ kind: 'shop_added', title: title.slice(0, 160), targetAuthor: '', targetClientId: '' });
+  }
 
   function renderShopping() {
     const items = Object.entries(data.shopping || {});
@@ -3987,6 +4241,7 @@
     const id = uid();
     const item = { text: name, qty: qty.slice(0, 60), cat: cat || guessShopCat(name), done: false, author: cfg.userName || 'Yo' };
     recordShopHistory(name);
+    queueShopAddedNotice(name);
     data.shopping[id] = item;
     cloudWrite(`shopping/${id}`, 'PUT', item);
     return { status: 'added', id, item };
@@ -4517,7 +4772,13 @@
     }
 
     const q = norm(state.recipeSearch);
+    const favOnly = Boolean(state.recipeFavOnly);
+    const favBtn = document.getElementById('btnRecipeFavs');
+    favBtn.classList.toggle('active', favOnly);
+    favBtn.setAttribute('aria-pressed', String(favOnly));
+    const last = lastMadeMap();
     const list = Object.entries(data.recipes || {}).filter(([, r]) => {
+      if (favOnly && !r.favorita) return false;
       const rTags = getRecipeTags(r);
       const matchTags = state.recipeTags.every(t => rTags.includes(t));
       const ingText = norm((r.ingredients || []).map(formatIng).join(' '));
@@ -4525,12 +4786,23 @@
       const matchQ = !q || norm(r.title).includes(q) || ingText.includes(q) || tagText.includes(q);
       return matchTags && matchQ;
     });
+    // Orden: A–Z, «hace más tiempo» (lo que nunca se ha hecho, primero) o «hechas hace poco».
+    const sort = cfg.recipeSort || 'nombre';
+    document.getElementById('recipeSort').value = sort;
+    list.sort((a, b) => {
+      const la = last[a[0]] || '', lb = last[b[0]] || '';
+      if (sort === 'antigua' && la !== lb) return la < lb ? -1 : 1;
+      if (sort === 'reciente' && la !== lb) return la > lb ? -1 : 1;
+      return String(a[1].title || '').localeCompare(String(b[1].title || ''));
+    });
 
     const grid = document.getElementById('recipesGrid');
     grid.innerHTML = '';
     if (list.length === 0) {
       grid.innerHTML = `<div class="empty-msg" style="grid-column:1/-1;">
-        ${(state.recipeTags.length || q)
+        ${favOnly && !state.recipeTags.length && !q
+          ? 'Aún no hay favoritas. Abre una receta y pulsa «☆ Favorita».'
+          : (state.recipeTags.length || q || favOnly)
           ? 'No hay recetas que coincidan con esa búsqueda o combinación de tags.'
           : 'No hay recetas aquí todavía. ¡Pulsa "+ Nueva" para añadir tu primera receta!'}
       </div>`;
@@ -4550,8 +4822,9 @@
           : `<div class="recipe-thumb">🍲</div>`}
         <div class="recipe-body">
           <div>
-            <div class="recipe-name">${esc(r.title)}</div>
+            <div class="recipe-name">${r.favorita ? '⭐ ' : ''}${esc(r.title)}</div>
             ${r.time ? `<div class="recipe-sub">⏱️ ${esc(r.time)}</div>` : ''}
+            <div class="recipe-sub">🕒 ${esc(lastMadeText(last[id]))}</div>
           </div>
           <div class="recipe-tags-wrap">
             ${visibleTags.map(t => `<span class="recipe-tag-badge">${esc(t)}</span>`).join('')}
@@ -4563,6 +4836,37 @@
       grid.appendChild(card);
     });
   }
+
+  // Última vez que cada receta estuvo en el calendario (hasta hoy): { recipeId: 'AAAA-MM-DD' }.
+  function lastMadeMap() {
+    const today = toDateKey(new Date());
+    const out = {};
+    Object.entries(data.calendar || {}).forEach(([day, slots]) => {
+      if (day > today || !slots) return;
+      ['desayuno', 'comida', 'cena'].forEach(s => Object.values(slots[s] || {}).forEach(e => {
+        if (e && e.recipeId && (!out[e.recipeId] || out[e.recipeId] < day)) out[e.recipeId] = day;
+      }));
+    });
+    return out;
+  }
+  function lastMadeText(dateKey) {
+    if (!dateKey) return 'nunca en el calendario';
+    const days = daysSince(dateKey);
+    if (days === 0) return 'hoy';
+    if (days === 1) return 'ayer';
+    if (days < 60) return `hace ${days} días`;
+    return `hace ${Math.round(days / 30)} meses`;
+  }
+
+  document.getElementById('btnRecipeFavs').onclick = () => {
+    state.recipeFavOnly = !state.recipeFavOnly;
+    renderRecipes();
+  };
+  document.getElementById('recipeSort').onchange = (e) => {
+    cfg.recipeSort = e.target.value;
+    saveCfg();
+    renderRecipes();
+  };
 
   document.getElementById('recipeSearch').oninput = (e) => {
     state.recipeSearch = e.target.value;
@@ -4755,6 +5059,7 @@
         <label>Plato a agendar (puedes editarlo o escribir comida libre)</label>
         <input type="text" id="calMealTitle" placeholder="Ej. Tortilla francesa con ensalada" />
         <div id="calLinkedWrap" style="display:none;"></div>
+        ${dinersFieldHtml('calMealDiners', cfg.comensales || '')}
 
         <div style="margin-top:16px;">
           <button type="submit" class="btn btn-primary btn-block">Guardar en el calendario</button>
@@ -4934,6 +5239,8 @@
         author: cfg.userName || 'Yo',
         authorClientId: MY_CLIENT_ID
       };
+      const diners = readDiners('calMealDiners');
+      if (diners) entry.comensales = diners;
 
       data.calendar[dateKey][slotKey][id] = entry;
       saveLocal();
@@ -5133,6 +5440,7 @@
       <strong>Preparación:</strong>
       <p style="white-space:pre-line; font-size:0.92rem; margin:6px 0 16px;">${esc(r.steps || 'Sin instrucciones.')}</p>
       <div class="row-gap">
+        <button class="btn ${r.favorita ? 'btn-soft' : 'btn-ghost'}" id="btnFavRec" aria-pressed="${r.favorita ? 'true' : 'false'}">${r.favorita ? '⭐ Favorita' : '☆ Favorita'}</button>
         <button class="btn btn-ghost" id="btnEditRec" style="flex:1;">✏️ Editar</button>
         <button class="btn btn-danger" id="btnDelRec">🗑️ Eliminar</button>
       </div>
@@ -5156,6 +5464,19 @@
     const btnSend = document.getElementById('btnSendIngShop');
     if (btnSend) btnSend.onclick = () => openSendIngredientsModal(id, false, factor());
     document.getElementById('btnEditRec').onclick = () => openRecipeForm(id);
+    document.getElementById('btnFavRec').onclick = (e) => {
+      r.favorita = !r.favorita;
+      cloudWrite(`recipes/${id}`, 'PATCH', { favorita: r.favorita || null });
+      if (!r.favorita) delete r.favorita;
+      saveLocal();
+      const b = e.currentTarget;
+      b.textContent = r.favorita ? '⭐ Favorita' : '☆ Favorita';
+      b.classList.toggle('btn-soft', Boolean(r.favorita));
+      b.classList.toggle('btn-ghost', !r.favorita);
+      b.setAttribute('aria-pressed', String(Boolean(r.favorita)));
+      renderRecipes();
+      toast(r.favorita ? '⭐ Añadida a favoritas' : 'Quitada de favoritas');
+    };
     document.getElementById('btnDelRec').onclick = () => openDeleteRecipeModal(id);
   }
 
@@ -5749,7 +6070,8 @@
         image: imgInput.value.trim(),
         ingredients: cleanIngredients,
         steps: document.getElementById('recSteps').value.trim(),
-        author: r.author || cfg.userName || 'Yo'
+        author: r.author || cfg.userName || 'Yo',
+        ...(r.favorita ? { favorita: true } : {})
       };
       data.recipes[id] = rec;
       saveLocal();
@@ -5864,6 +6186,13 @@
         <div class="settings-hint">${cfg.lastBackup ? `Última copia desde este móvil: ${esc(ageText(daysSince(toDateKey(new Date(cfg.lastBackup)))))}.` : 'Aún no has descargado ninguna copia desde este móvil.'}</div>
       </div>
 
+      <div class="settings-section">
+        <h3>👥 Comensales</h3>
+        <label style="margin-top:0;">Normalmente coméis (para calcular la compra del menú)</label>
+        <input type="number" id="cfgDiners" min="1" max="30" inputmode="numeric" value="${cfg.comensales ? esc(cfg.comensales) : ''}" placeholder="Ej. 4" />
+        <div class="settings-hint">Se guarda en este móvil. En cada comida se puede poner otro número. Solo cuenta en las recetas que dicen para cuántas raciones son.</div>
+      </div>
+
       <div class="settings-section" id="cfgDisplaySection">
         <h3>👓 Pantalla</h3>
         <label style="margin-top:0;">Tamaño de letra</label>
@@ -5900,6 +6229,13 @@
 
     bindAccountBox();
 
+    document.getElementById('cfgDiners').onchange = (e) => {
+      const n = Math.round(Number(e.target.value) || 0);
+      if (n >= 1 && n <= 30) cfg.comensales = n; else delete cfg.comensales;
+      e.target.value = cfg.comensales || '';
+      saveCfg();
+      toast(cfg.comensales ? `👥 Normalmente coméis ${cfg.comensales}` : 'Sin número de comensales');
+    };
     document.getElementById('cfgTextSize').onchange = (e) => {
       cfg.textSize = e.target.value;
       saveCfg();
