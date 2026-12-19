@@ -1259,6 +1259,9 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
 .pantry-item .entry-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; }
 .pantry-item .btn { padding-left: 7px; padding-right: 7px; white-space: nowrap; }
 .pantry-low-badge { color: var(--amber); font-weight: 700; }
+.pantry-expiry.is-pronto { color: var(--amber); font-weight: 700; }
+.pantry-expiry.is-caducado { color: var(--danger); font-weight: 700; }
+.pantry-item.is-caducado { border-left-color: var(--danger); }
 .pantry-level { display: flex; gap: 2px; align-items: flex-end; margin-right: 2px; }
 .pantry-level span { width: 4px; border-radius: 2px; background: var(--track); }
 .pantry-level span:nth-child(1) { height: 6px; }
