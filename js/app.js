@@ -4927,20 +4927,28 @@
     };
   }
 
+  // Encoge la foto a 480 px como mucho. Devuelve null si el móvil no puede abrirla (p. ej. HEIC o archivo dañado).
   function compressImage(file) {
     return new Promise((resolve) => {
       const reader = new FileReader();
+      reader.onerror = () => resolve(null);
       reader.onload = (ev) => {
         const img = new Image();
+        img.onerror = () => resolve(null);
         img.onload = () => {
-          const maxSide = 480;
-          let w = img.width, h = img.height;
-          if (w > h && w > maxSide) { h = Math.round(h * maxSide / w); w = maxSide; }
-          else if (h >= w && h > maxSide) { w = Math.round(w * maxSide / h); h = maxSide; }
-          const canvas = document.createElement('canvas');
-          canvas.width = w; canvas.height = h;
-          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-          resolve(canvas.toDataURL('image/jpeg', 0.72));
+          try {
+            const maxSide = 480;
+            let w = img.width, h = img.height;
+            if (!w || !h) { resolve(null); return; }
+            if (w > h && w > maxSide) { h = Math.round(h * maxSide / w); w = maxSide; }
+            else if (h >= w && h > maxSide) { w = Math.round(w * maxSide / h); h = maxSide; }
+            const canvas = document.createElement('canvas');
+            canvas.width = w; canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', 0.72));
+          } catch (err) {
+            resolve(null);
+          }
         };
         img.src = ev.target.result;
       };
@@ -5147,6 +5155,13 @@
       if (!file) return;
       toast('Optimizando foto...');
       const dataUrl = await compressImage(file);
+      if (!dataUrl) {
+        // No se toca la foto que hubiera: solo se avisa y se deja elegir otra.
+        e.target.value = '';
+        toast('⚠️ No se pudo usar esa foto. Prueba con otra (JPG o PNG).', 4500);
+        return;
+      }
+      toast('📷 Foto lista');
       imgInput.value = dataUrl;
       preview.src = dataUrl;
       preview.style.display = 'block';
