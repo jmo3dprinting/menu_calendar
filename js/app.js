@@ -4746,8 +4746,32 @@
     const btnSend = document.getElementById('btnSendIngShop');
     if (btnSend) btnSend.onclick = () => openSendIngredientsModal(id, false, factor());
     document.getElementById('btnEditRec').onclick = () => openRecipeForm(id);
-    document.getElementById('btnDelRec').onclick = () => {
-      if (!confirm(`¿Eliminar "${r.title}"?`)) return;
+    document.getElementById('btnDelRec').onclick = () => openDeleteRecipeModal(id);
+  }
+
+  // Confirmar el borrado de una receta con una ventana de la app (encima de la receta).
+  // «Cancelar», la ✕ y el botón atrás vuelven a la receta.
+  function openDeleteRecipeModal(id, skipHistory = false) {
+    const r = data.recipes[id];
+    if (!r) return;
+    openModal(`
+      <div class="modal-head">
+        <h2>🗑️ Eliminar receta</h2>
+        <button class="close-x" id="btnDelRecX" aria-label="Cancelar">✕</button>
+      </div>
+      <p style="margin-top:0;">¿Eliminar <strong>${esc(r.title)}</strong>? Durante unos segundos podrás deshacerlo.</p>
+      <div class="row-gap" style="margin-top:12px;">
+        <button type="button" class="btn btn-ghost" id="btnDelRecNo" style="flex:1;">Cancelar</button>
+        <button type="button" class="btn btn-danger" id="btnDelRecYes" style="flex:1.4;">🗑️ Sí, eliminar</button>
+      </div>
+    `, { skipHistory, onRestore: () => openDeleteRecipeModal(id, true) });
+
+    const back = () => history.back();
+    document.getElementById('btnDelRecX').onclick = back;
+    document.getElementById('btnDelRecNo').onclick = back;
+    document.getElementById('btnDelRecYes').onclick = () => {
+      const snapshot = data.recipes[id];
+      if (!snapshot) { closeModal(); return; }
       delete data.recipes[id];
       saveLocal();
       cloudWrite(`recipes/${id}`, 'DELETE');
@@ -4755,7 +4779,13 @@
       renderRecipes();
       renderCalendar();
       renderInventory();
-      toast('Receta eliminada');
+      showUndoPopup(`🗑️ "${snapshot.title}" eliminada`, () => {
+        data.recipes[id] = snapshot;
+        cloudWrite(`recipes/${id}`, 'PUT', snapshot);
+        renderRecipes();
+        renderCalendar();
+        renderInventory();
+      }, 8);
     };
   }
 
