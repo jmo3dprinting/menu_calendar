@@ -317,6 +317,25 @@
     return { qty: '', unit: '', name: clean };
   }
 
+  // Una lista pegada (de una web, de WhatsApp...) → ingredientes { qty, unit, name }.
+  // Quita viñetas («- », «• », «1. »), entiende «un/una/medio», «200 g de harina» y «sal al gusto».
+  const WORD_QTY = { un: '1', una: '1', uno: '1', medio: '1/2', media: '1/2', dos: '2', tres: '3', cuatro: '4' };
+  function parseIngredientList(text) {
+    return String(text || '').split(/\r?\n/).map(line => {
+      let s = line.replace(/^\s*(?:[-•*·–—▪◦]+|\d+[.)])\s+/, '').replace(/\s+/g, ' ').trim();
+      if (!s || s.length > 200 || /:$/.test(s)) return null; // vacías y títulos («Ingredientes:», «Para la salsa:»)
+      let alGusto = false;
+      if (/\(?\s*al gusto\s*\)?\.?$/i.test(s)) { alGusto = true; s = s.replace(/[,(]?\s*al gusto\s*\)?\.?$/i, '').trim(); }
+      const w = s.match(/^([a-záéíóú]+)\s+(.+)$/i);
+      if (w && WORD_QTY[w[1].toLowerCase()]) s = `${WORD_QTY[w[1].toLowerCase()]} ${w[2]}`;
+      const o = parseIngString(s);
+      o.name = o.name.replace(/^de\s+/i, '').replace(/[.;,]$/, '').trim();
+      if (alGusto) { o.qty = ''; o.unit = 'al gusto'; }
+      else if (!o.qty) o.unit = '';
+      return o.name ? { qty: o.qty, unit: o.unit, name: o.name.slice(0, 120) } : null;
+    }).filter(Boolean);
+  }
+
   function normalizeIng(ing) {
     if (ing && typeof ing === 'object') {
       return {
@@ -5422,6 +5441,15 @@
           <input type="text" id="newIngName" placeholder="Ingrediente..." />
           <button type="button" class="btn btn-soft btn-sm" id="btnAddIng">+ Añadir</button>
         </div>
+        <button type="button" class="btn btn-ghost btn-sm btn-block" id="btnPasteIngs" style="margin-top:8px;">📋 Pegar lista de ingredientes</button>
+        <div id="pasteIngsBox" class="paste-ings-box" hidden>
+          <textarea id="pasteIngsText" rows="5" placeholder="Pega aquí la lista, un ingrediente por línea:&#10;200 g de harina&#10;2 huevos&#10;1 cucharadita de sal"></textarea>
+          <div id="pasteIngsPreview" class="paste-ings-preview"></div>
+          <div class="row-gap" style="margin-top:8px;">
+            <button type="button" class="btn btn-ghost btn-sm" id="btnPasteIngsCancel" style="flex:1;">Cancelar</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnPasteIngsAdd" style="flex:1.4;" disabled>Añadir</button>
+          </div>
+        </div>
 
         <label>Proceso / Preparación</label>
         <textarea id="recSteps" rows="5" placeholder="1. Sofríe la verdura...&#10;2. Añade el caldo...">${esc(r.steps || '')}</textarea>
@@ -5550,6 +5578,36 @@
     }
 
     document.getElementById('btnAddIng').onclick = addIngredientFromBar;
+
+    // «Pegar lista de ingredientes»: un ingrediente por línea; se ve cómo queda antes de añadir.
+    const pasteBox = document.getElementById('pasteIngsBox');
+    const pasteText = document.getElementById('pasteIngsText');
+    const pastePreview = document.getElementById('pasteIngsPreview');
+    const pasteAdd = document.getElementById('btnPasteIngsAdd');
+    const pastedIngs = () => parseIngredientList(pasteText.value);
+    const refreshPaste = () => {
+      const ings = pastedIngs();
+      pasteAdd.disabled = !ings.length;
+      pasteAdd.textContent = ings.length ? `Añadir ${ings.length} ingrediente${ings.length === 1 ? '' : 's'}` : 'Añadir';
+      pastePreview.innerHTML = ings.map(i => `
+        <div class="paste-ing-row"><span class="paste-ing-qty">${esc([i.qty, i.unit].filter(Boolean).join(' ') || '—')}</span><span>${esc(i.name)}</span></div>`).join('');
+    };
+    document.getElementById('btnPasteIngs').onclick = () => {
+      pasteBox.hidden = !pasteBox.hidden;
+      if (!pasteBox.hidden) pasteText.focus();
+    };
+    pasteText.oninput = refreshPaste;
+    document.getElementById('btnPasteIngsCancel').onclick = () => { pasteText.value = ''; refreshPaste(); pasteBox.hidden = true; };
+    pasteAdd.onclick = () => {
+      const ings = pastedIngs();
+      if (!ings.length) return;
+      draftIngredients.push(...ings);
+      renderIngBuilder();
+      pasteText.value = '';
+      refreshPaste();
+      pasteBox.hidden = true;
+      toast(`📋 ${ings.length} ingrediente${ings.length === 1 ? '' : 's'} añadido${ings.length === 1 ? '' : 's'}: revísalos en la lista`);
+    };
     nameEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();

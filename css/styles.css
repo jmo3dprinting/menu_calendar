@@ -706,6 +706,12 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
 .aisle-order-name { flex: 1; font-weight: 600; font-size: 0.9rem; }
 .aisle-order-row .btn:disabled { opacity: 0.3; }
 
+.paste-ings-box { margin-top: 8px; padding: 10px; border: 1px dashed var(--border); border-radius: 12px; }
+.paste-ings-box[hidden] { display: none; }
+.paste-ings-preview { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; max-height: 30vh; overflow-y: auto; }
+.paste-ing-row { display: flex; gap: 8px; font-size: 0.84rem; }
+.paste-ing-qty { min-width: 92px; color: var(--primary-dark); font-weight: 700; }
+
 .share-preview {
   white-space: pre-wrap;
   font-family: inherit;
