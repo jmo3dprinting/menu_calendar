@@ -4071,23 +4071,55 @@
     toast(`🥦 ${name} en ${placeInfo(pantryPlace(data.inventory.pantry[newId])).label.toLowerCase()}`);
   }
 
+  // ---- Caducidad (opcional) de lo que hay en casa: p.caduca = 'AAAA-MM-DD' ----
+  const EXPIRY_SOON_DAYS = 3;
+  function daysUntil(dateKey) {
+    const d = daysSince(dateKey);
+    return d === null ? null : -d;
+  }
+  // '' | 'pronto' (hoy o en los próximos días) | 'caducado'
+  function expiryLevel(p) {
+    const left = p && p.caduca ? daysUntil(p.caduca) : null;
+    if (left === null) return '';
+    if (left < 0) return 'caducado';
+    if (left <= EXPIRY_SOON_DAYS) return 'pronto';
+    return '';
+  }
+  function expiryText(p) {
+    const left = p && p.caduca ? daysUntil(p.caduca) : null;
+    if (left === null) return '';
+    if (left < 0) return left === -1 ? 'caducó ayer' : `caducado hace ${-left} días`;
+    if (left === 0) return 'caduca hoy';
+    if (left === 1) return 'caduca mañana';
+    if (left <= EXPIRY_SOON_DAYS) return `caduca en ${left} días`;
+    return `cad. ${new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' }).format(parseDateKey(p.caduca))}`;
+  }
+  // Para ordenar: lo caducado y lo que caduca antes, arriba.
+  function expirySortKey(p) {
+    const left = p && p.caduca ? daysUntil(p.caduca) : null;
+    return left === null ? 9999 : left;
+  }
+
   function renderPantryList(entries) {
-    const counts = { todo: entries.length, poco: 0 };
+    const counts = { todo: entries.length, poco: 0, caduca: 0 };
     PANTRY_PLACES.forEach(pl => { counts[pl.key] = 0; });
     entries.forEach(([, p]) => {
       counts[pantryPlace(p)]++;
       if (p.nivel === 'poco') counts.poco++;
+      if (expiryLevel(p)) counts.caduca++;
     });
     if (pantryFilter === 'poco' && !counts.poco) pantryFilter = 'todo';
+    if (pantryFilter === 'caduca' && !counts.caduca) pantryFilter = 'todo';
 
     const filterEl = document.getElementById('pantryFilter');
     const filters = [
       { key: 'todo', label: 'Todo', icon: '🏠' },
       ...PANTRY_PLACES,
-      ...(counts.poco ? [{ key: 'poco', label: 'Poco', icon: '⚠️' }] : [])
+      ...(counts.poco ? [{ key: 'poco', label: 'Poco', icon: '⚠️' }] : []),
+      ...(counts.caduca ? [{ key: 'caduca', label: 'Caduca', icon: '⏳' }] : [])
     ];
     filterEl.innerHTML = filters.map(f => `
-      <button type="button" role="tab" class="pantry-place ${pantryFilter === f.key ? 'active' : ''} ${f.key === 'poco' ? 'is-low' : ''}" data-pantry-filter="${f.key}" aria-selected="${pantryFilter === f.key}">
+      <button type="button" role="tab" class="pantry-place ${pantryFilter === f.key ? 'active' : ''} ${f.key === 'poco' || f.key === 'caduca' ? 'is-low' : ''}" data-pantry-filter="${f.key}" aria-selected="${pantryFilter === f.key}">
         <span class="pp-icon">${f.icon}</span><span class="pp-label">${esc(f.label)}</span><span class="pp-count">${counts[f.key] || 0}</span>
       </button>`).join('');
     filterEl.querySelectorAll('[data-pantry-filter]').forEach(b => {
@@ -4105,7 +4137,10 @@
     const listEl = document.getElementById('pantryList');
     listEl.innerHTML = '';
     const shown = entries.filter(([, p]) =>
-      pantryFilter === 'todo' ? true : pantryFilter === 'poco' ? p.nivel === 'poco' : pantryPlace(p) === pantryFilter);
+      pantryFilter === 'todo' ? true
+        : pantryFilter === 'poco' ? p.nivel === 'poco'
+          : pantryFilter === 'caduca' ? Boolean(expiryLevel(p))
+            : pantryPlace(p) === pantryFilter);
     if (!shown.length) {
       listEl.innerHTML = `<div class="empty-msg">${entries.length
         ? 'Aquí no hay nada guardado.'
@@ -4114,8 +4149,12 @@
     }
 
     SHOP_AISLES.forEach(aisle => {
+      // Primero lo que caduca pronto (o ya caducó), luego lo que queda poco, luego por nombre.
       const items = shown.filter(([, p]) => pantryCat(p) === aisle.name)
-        .sort((a, b) => (a[1].nivel === 'poco' ? 0 : 1) - (b[1].nivel === 'poco' ? 0 : 1) || a[1].name.localeCompare(b[1].name));
+        .sort((a, b) => (expiryLevel(a[1]) ? 0 : 1) - (expiryLevel(b[1]) ? 0 : 1)
+          || expirySortKey(a[1]) - expirySortKey(b[1])
+          || (a[1].nivel === 'poco' ? 0 : 1) - (b[1].nivel === 'poco' ? 0 : 1)
+          || String(a[1].name || '').localeCompare(String(b[1].name || '')));
       if (!items.length) return;
       const group = document.createElement('div');
       group.className = 'aisle-group';
@@ -4133,13 +4172,14 @@
     const pl = placeInfo(pantryPlace(p));
     const days = p.addedAt ? daysSince(toDateKey(new Date(p.addedAt))) : null;
     const row = document.createElement('div');
-    row.className = 'pantry-item' + (low ? ' is-low' : '');
+    row.className = 'pantry-item' + (low ? ' is-low' : '') + (expiryLevel(p) === 'caducado' ? ' is-caducado' : '');
     row.innerHTML = `
       <div class="entry-main" role="button" tabindex="0" title="Editar">
         <div class="entry-title">${esc(p.name)}</div>
         <div class="entry-meta">
-          ${pantryFilter === 'todo' || pantryFilter === 'poco' ? `<span>${pl.icon} ${esc(pl.label)}</span>` : ''}
-          ${days !== null ? `<span>${esc(ageText(days))}</span>` : ''}
+          ${PANTRY_PLACES.some(x => x.key === pantryFilter) ? '' : `<span>${pl.icon} ${esc(pl.label)}</span>`}
+          ${days !== null && !p.caduca ? `<span>${esc(ageText(days))}</span>` : ''}
+          ${p.caduca ? `<span class="pantry-expiry ${expiryLevel(p) ? 'is-' + expiryLevel(p) : ''}">⏳ ${esc(expiryText(p))}</span>` : ''}
           ${low ? '<span class="pantry-low-badge">⚠️ Queda poco</span>' : ''}
         </div>
       </div>
@@ -4294,6 +4334,11 @@
           <button type="button" class="seg-btn ${p.nivel === 'poco' ? '' : 'active'}" data-level="">👍 Hay</button>
           <button type="button" class="seg-btn ${p.nivel === 'poco' ? 'active' : ''}" data-level="poco">🤏 Queda poco</button>
         </div>
+        <label>⏳ Caduca el (opcional)</label>
+        <div class="row-gap">
+          <input type="date" id="pantryEditCaduca" value="${esc(p.caduca || '')}" style="flex:1;" />
+          <button type="button" class="btn btn-ghost btn-xs" id="btnPantryNoCaduca">Quitar</button>
+        </div>
         <p class="settings-hint">${p.addedAt ? `En casa desde ${esc(ageText(daysSince(toDateKey(new Date(p.addedAt)))))}` : ''}${p.author ? ` · lo apuntó ${esc(p.author)}` : ''}</p>
         <div class="row-gap" style="margin-top:14px;">
           <button type="button" class="btn btn-ghost" id="btnPantryOut">🚫 Se acabó</button>
@@ -4311,15 +4356,18 @@
       b.onclick = () => { level = b.dataset.level; sheet.querySelectorAll('#pantryEditLevel .seg-btn').forEach(x => x.classList.toggle('active', x === b)); };
     });
     document.getElementById('btnPantryOut').onclick = () => { closeModal(); markPantryOut(id); };
+    document.getElementById('btnPantryNoCaduca').onclick = () => { document.getElementById('pantryEditCaduca').value = ''; };
     document.getElementById('pantryEditForm').onsubmit = (e) => {
       e.preventDefault();
       const name = document.getElementById('pantryEditName').value.trim();
       if (!name) return;
       const newCat = document.getElementById('pantryEditCat').value;
       const becameLow = level === 'poco' && p.nivel !== 'poco';
-      const changes = { name, cat: newCat, lugar: place, nivel: level || null };
+      const caduca = /^\d{4}-\d{2}-\d{2}$/.test(document.getElementById('pantryEditCaduca').value) ? document.getElementById('pantryEditCaduca').value : null;
+      const changes = { name, cat: newCat, lugar: place, nivel: level || null, caduca };
       Object.assign(p, changes);
       if (!p.nivel) delete p.nivel;
+      if (!p.caduca) delete p.caduca;
       cloudWrite(`inventory/pantry/${id}`, 'PATCH', changes);
       if (newCat !== cat) learnShopCat(name, newCat);
       saveLocal();
