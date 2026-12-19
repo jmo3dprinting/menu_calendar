@@ -678,6 +678,40 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
   font-weight: 700;
 }
 
+/* Semana en lista: los 7 días uno debajo de otro, compactos */
+.week-list { display: flex; flex-direction: column; gap: 10px; }
+.wl-day { padding: 9px 10px; margin-bottom: 0; }
+.wl-day.today { border-color: var(--primary); }
+.wl-day .week-day-head { padding-bottom: 6px; margin-bottom: 2px; }
+.wl-slot {
+  display: grid;
+  grid-template-columns: 84px 1fr auto;
+  gap: 6px;
+  align-items: start;
+  padding: 4px 6px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  margin-top: 5px;
+}
+.wl-slot-label { font-size: 0.74rem; font-weight: 700; padding-top: 6px; justify-content: flex-start; gap: 4px; }
+.wl-entries .entry-item { margin-top: 0; margin-bottom: 4px; }
+.wl-entries .entry-item:last-child { margin-bottom: 0; }
+.wl-slot .btn-slot-add { margin-top: 1px; }
+.wl-add-row { display: flex; gap: 4px; margin-top: 6px; }
+.wl-add-chip {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  font: inherit;
+  padding: 4px 4px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  border-left-width: 1px;
+  cursor: pointer;
+  opacity: 0.85;
+}
+.wl-add-chip .week-slot-top { font-size: 0.68rem; white-space: nowrap; justify-content: center; overflow: hidden; text-overflow: ellipsis; display: block; }
+
 /* Month View */
 .month-card { padding: 12px; }
 .month-weekdays {

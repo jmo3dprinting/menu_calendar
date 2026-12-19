@@ -2518,6 +2518,83 @@
     attachDragHandlers(targetEl);
   }
 
+  // Cómo se ve la semana en este móvil: 'lista' (por defecto) o 'columnas'.
+  function weekLayout() {
+    return cfg.weekLayout === 'columnas' ? 'columnas' : 'lista';
+  }
+
+  // Semana en lista: cada día con sus cuatro franjas en filas compactas.
+  function renderWeekList(mon, todayKey) {
+    const listEl = document.getElementById('weekList');
+    listEl.innerHTML = '';
+    const fmtDay = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(mon);
+      d.setDate(mon.getDate() + i);
+      const key = toDateKey(d);
+      const dayObj = data.calendar[key] || {};
+      const rawTitle = fmtDay.format(d);
+      const dayCard = document.createElement('div');
+      dayCard.className = 'card wl-day' + (key === todayKey ? ' today' : '');
+      dayCard.dataset.dayKey = key;
+      dayCard.innerHTML = `
+        <div class="week-day-head">
+          <strong>${key === todayKey ? 'Hoy · ' : ''}${esc(rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1))}</strong>
+          <button class="btn btn-ghost btn-xs" data-open-day>Día</button>
+        </div>`;
+      dayCard.querySelector('[data-open-day]').onclick = () => {
+        state.selectedDate = key;
+        syncOffsetsToSelected();
+        navigateState({ calMode: 'day' });
+      };
+      // Franjas con algo: una fila cada una. Franjas vacías: solo un botón pequeño «+» (también sirve para soltar ahí).
+      const addRow = document.createElement('div');
+      addRow.className = 'wl-add-row';
+      SLOTS.forEach(slot => {
+        const ids = Object.keys(dayObj[slot.key] || {});
+        if (!ids.length) {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = `wl-add-chip week-slot-${slot.key}`;
+          chip.dataset.dropDate = key;
+          chip.dataset.dropSlot = slot.key;
+          chip.setAttribute('aria-label', `Añadir a ${slot.label}`);
+          chip.innerHTML = `<span class="week-slot-top">+ ${slot.icon} ${esc(slot.label.split(' ')[0])}</span>`;
+          chip.onclick = () => openAddCalendarModal(key, slot.key);
+          addRow.appendChild(chip);
+          return;
+        }
+        const row = document.createElement('div');
+        row.className = `wl-slot week-slot-${slot.key}`;
+        row.dataset.dropDate = key;
+        row.dataset.dropSlot = slot.key;
+        row.innerHTML = `
+          <div class="wl-slot-label week-slot-top"><span>${slot.icon}</span><span>${esc(slot.label.split(' ')[0])}</span></div>
+          <div class="wl-entries"></div>
+          <button class="btn btn-xs btn-slot-add" aria-label="Añadir a ${esc(slot.label)}">+</button>`;
+        const entriesEl = row.querySelector('.wl-entries');
+        ids.forEach(id => entriesEl.appendChild(buildEntryRow(key, slot.key, id, dayObj[slot.key][id], true)));
+        row.querySelector('.btn-slot-add').onclick = () => openAddCalendarModal(key, slot.key);
+        dayCard.appendChild(row);
+      });
+      if (addRow.children.length) dayCard.appendChild(addRow);
+      listEl.appendChild(dayCard);
+    }
+    attachDragHandlers(listEl);
+  }
+
+  document.querySelectorAll('[data-week-layout]').forEach(b => {
+    b.onclick = () => {
+      cfg.weekLayout = b.dataset.weekLayout;
+      saveCfg();
+      renderCalendar();
+      if (weekLayout() === 'columnas') {
+        scrollWeekToDate(state.selectedDate);
+        requestAnimationFrame(() => scrollWeekToDate(state.selectedDate));
+      }
+    };
+  });
+
   function adjustWeekGridMinHeight() {
     const wg = document.getElementById('weekGrid');
     if (!wg || state.activeTab !== 'calendar' || state.calMode !== 'week') return;
@@ -2537,7 +2614,15 @@
     sun.setDate(sun.getDate() + 6);
 
     const container = document.getElementById('mainContainer');
-    container.classList.toggle('wide-week', state.activeTab === 'calendar' && state.calMode === 'week');
+    const columns = weekLayout() === 'columnas';
+    container.classList.toggle('wide-week', state.activeTab === 'calendar' && state.calMode === 'week' && columns);
+    // Semana: «Lista» (los 7 días uno debajo de otro) o «Columnas» (un día al lado de otro).
+    document.querySelectorAll('[data-week-layout]').forEach(b => b.classList.toggle('active', b.dataset.weekLayout === weekLayout()));
+    document.getElementById('weekGrid').style.display = columns ? '' : 'none';
+    document.getElementById('weekGridHint').style.display = columns ? '' : 'none';
+    document.getElementById('weekList').style.display = columns ? 'none' : '';
+    if (columns) document.getElementById('weekList').innerHTML = '';
+    else document.getElementById('weekGrid').innerHTML = '';
 
     if (state.calMode === 'month') {
       const monthDate = new Date(today.getFullYear(), today.getMonth() + state.monthOffset, 1);
@@ -2591,6 +2676,9 @@
         (state.selectedDate === todayKey ? 'Hoy · ' : '') + titleStr.charAt(0).toUpperCase() + titleStr.slice(1);
 
       renderDaySlotsInto(document.getElementById('calendarSlots'), state.selectedDate);
+
+    } else if (state.calMode === 'week' && weekLayout() === 'lista') {
+      renderWeekList(mon, todayKey);
 
     } else if (state.calMode === 'week') {
       const weekGrid = document.getElementById('weekGrid');

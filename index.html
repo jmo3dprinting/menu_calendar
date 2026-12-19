@@ -116,8 +116,13 @@
           <button class="btn btn-soft btn-sm" id="btnWeekShop">🛒 Compra del menú</button>
           <button class="btn btn-soft btn-sm" id="btnCopyWeek">📋 Repetir semana</button>
         </div>
-        <div style="font-size:0.73rem; color:var(--muted); margin-bottom:10px;">Tira desde Lunes ◀ o Domingo ▶ para cambiar semana</div>
+        <div class="seg-toggle" id="weekLayoutToggle" role="group" aria-label="Cómo ver la semana" style="grid-template-columns:1fr 1fr; margin-bottom:8px;">
+          <button type="button" class="seg-btn" data-week-layout="lista">☰ Lista</button>
+          <button type="button" class="seg-btn" data-week-layout="columnas">▦ Columnas</button>
+        </div>
+        <div id="weekGridHint" style="font-size:0.73rem; color:var(--muted); margin-bottom:10px;">Tira desde Lunes ◀ o Domingo ▶ para cambiar semana</div>
         <div class="week-grid" id="weekGrid"></div>
+        <div class="week-list" id="weekList"></div>
       </div>
     </div>
 
