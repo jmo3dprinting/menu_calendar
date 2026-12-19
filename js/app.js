@@ -692,7 +692,8 @@
     const receta = params.get('receta');
     if (receta && /^[-\w]{1,40}$/.test(receta)) return { receta };
     const ir = params.get('ir');
-    if (['calendario', 'compra', 'inventario', 'recetas'].includes(ir)) return { ir };
+    // nuevo=1: acceso directo «Añadir a la compra» (deja el cuadro listo para escribir).
+    if (['calendario', 'compra', 'inventario', 'recetas'].includes(ir)) return params.get('nuevo') === '1' ? { ir, nuevo: true } : { ir };
     return null;
   }
 
@@ -709,7 +710,15 @@
       if (data.recipes[t.receta]) openRecipeDetail(t.receta);
     } else if (t.ir) {
       const tab = { calendario: 'calendar', compra: 'shopping', inventario: 'inventory', recetas: 'recipes' }[t.ir];
+      if (tab === 'calendar') {
+        state.selectedDate = toDateKey(new Date());
+        syncOffsetsToSelected();
+      }
       navigateState(tab === 'inventory' ? { activeTab: tab, invSubTab: 'cooked' } : { activeTab: tab });
+      if (tab === 'shopping' && t.nuevo) {
+        window.scrollTo(0, 0);
+        setTimeout(() => document.getElementById('shopInput').focus(), 150);
+      }
     }
   }
 
