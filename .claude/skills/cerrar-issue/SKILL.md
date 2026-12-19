@@ -35,7 +35,7 @@ Agrupa los cambios pendientes en commits lógicos (normalmente 1–3). Para cada
 
 ```
 Commit 1: feat: añadir botón para duplicar semana (#<n>)
-  Archivos: js/app.js, css/styles.css
+  Archivos: js/app/04-calendario.js, css/styles.css
   Qué guarda: <una frase sencilla>
 ```
 
