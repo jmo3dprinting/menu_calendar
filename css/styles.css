@@ -678,6 +678,20 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
   font-weight: 700;
 }
 
+.shop-suggest { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
+.shop-suggest[hidden] { display: none; }
+.shop-suggest button {
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+}
+.shop-suggest button small { color: var(--muted); margin-left: 4px; }
+
 .share-preview {
   white-space: pre-wrap;
   font-family: inherit;

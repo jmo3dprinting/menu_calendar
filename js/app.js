@@ -1134,6 +1134,8 @@
       clearPending();
       notifMeta = { readIds: {}, alertedIds: {}, dismissedIds: {} };
       saveNotifMeta();
+      shopHist = {};
+      try { localStorage.removeItem(SHOP_HIST_KEY); } catch (e) {}
       renderAll();
     }
     setSyncUI('local', 'Modo local');
@@ -3447,9 +3449,73 @@
     }
   }
 
+  // ---- Sugerencias al escribir: lo que soléis comprar ----
+  // Historial de este móvil (lo añadido a la compra, cuántas veces) + productos de la casa
+  // («En casa», ingredientes de las recetas, lo que hay en la lista).
+  const SHOP_HIST_KEY = 'nuestra_cocina_shop_hist_v1';
+  let shopHist = (() => {
+    try { const v = JSON.parse(localStorage.getItem(SHOP_HIST_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; }
+    catch (e) { return {}; }
+  })();
+
+  function recordShopHistory(text) {
+    const key = norm(text);
+    if (!key) return;
+    const h = shopHist[key] || { text, n: 0 };
+    h.text = text;
+    h.n += 1;
+    h.last = Date.now();
+    shopHist[key] = h;
+    // Como mucho 300 productos: se olvidan los menos usados.
+    const keys = Object.keys(shopHist);
+    if (keys.length > 300) {
+      keys.sort((a, b) => (shopHist[a].n - shopHist[b].n) || ((shopHist[a].last || 0) - (shopHist[b].last || 0)))
+        .slice(0, keys.length - 300).forEach(k => delete shopHist[k]);
+    }
+    try { localStorage.setItem(SHOP_HIST_KEY, JSON.stringify(shopHist)); } catch (e) {}
+  }
+
+  function shopSuggestions(query) {
+    const q = norm(query);
+    if (!q) return [];
+    const cands = new Map(); // nombre normalizado → { text, score }
+    const add = (text, score) => {
+      const t = String(text || '').trim();
+      const k = norm(t);
+      if (!k || k === q || !k.includes(q)) return;
+      const bonus = k.startsWith(q) ? 50 : 0;
+      const cur = cands.get(k);
+      if (!cur || cur.score < score + bonus) cands.set(k, { text: t, score: score + bonus });
+    };
+    Object.values(shopHist).forEach(h => add(h.text, 100 + h.n * 10));
+    Object.values(data.shopping || {}).forEach(s => s && s.done && add(s.text, 40));
+    Object.values(data.inventory.pantry || {}).forEach(p => p && add(p.name, 20));
+    Object.values(data.recipes || {}).forEach(r => (r.ingredients || []).forEach(i => add(getIngName(i), 10)));
+    return [...cands.values()]
+      .filter(c => !findPendingShop(c.text))
+      .sort((a, b) => b.score - a.score || a.text.localeCompare(b.text))
+      .slice(0, 6);
+  }
+
+  const shopSuggestEl = document.getElementById('shopSuggest');
+  function renderShopSuggestions() {
+    const list = shopSuggestions(shopInputEl.value);
+    shopSuggestEl.hidden = !list.length;
+    shopSuggestEl.innerHTML = list.map((c, i) => `<button type="button" role="option" data-sug="${i}">${esc(c.text)}</button>`).join('');
+    shopSuggestEl.querySelectorAll('[data-sug]').forEach(b => {
+      b.onclick = () => {
+        shopInputEl.value = list[Number(b.dataset.sug)].text;
+        shopInputEl.dispatchEvent(new Event('input'));
+        shopSuggestEl.hidden = true;
+        document.getElementById('shopQty').focus();
+      };
+    });
+  }
+
   shopInputEl.addEventListener('input', () => {
     const val = shopInputEl.value.trim();
     updateShopDupHint();
+    renderShopSuggestions();
     if (!val) {
       shopCatManualOverride = false;
       autoCatBadgeEl.classList.remove('visible');
@@ -3486,6 +3552,7 @@
     shopCatManualOverride = false;
     autoCatBadgeEl.classList.remove('visible');
     updateShopDupHint();
+    shopSuggestEl.hidden = true;
     renderShopping();
   };
 
@@ -3850,6 +3917,7 @@
     }
     const id = uid();
     const item = { text: name, qty: qty.slice(0, 60), cat: cat || guessShopCat(name), done: false, author: cfg.userName || 'Yo' };
+    recordShopHistory(name);
     data.shopping[id] = item;
     cloudWrite(`shopping/${id}`, 'PUT', item);
     return { status: 'added', id, item };
@@ -5838,7 +5906,7 @@
       return false;
     }
     // 5) Lo guardado en este móvil.
-    [LOCAL_KEY, CFG_KEY, NOTIF_META_KEY, PENDING_KEY].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+    [LOCAL_KEY, CFG_KEY, NOTIF_META_KEY, PENDING_KEY, SHOP_HIST_KEY].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
     closeModal();
     alert('Tu cuenta y tus datos se han borrado. ¡Gracias por usar Nuestra Cocina!');
     location.replace(location.pathname);
