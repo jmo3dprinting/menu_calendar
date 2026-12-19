@@ -678,6 +678,20 @@ label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted
   font-weight: 700;
 }
 
+.share-preview {
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  max-height: 45vh;
+  overflow-y: auto;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 10px 0 0;
+}
+
 /* Semana en lista: los 7 días uno debajo de otro, compactos */
 .week-list { display: flex; flex-direction: column; gap: 10px; }
 .wl-day { padding: 9px 10px; margin-bottom: 0; }

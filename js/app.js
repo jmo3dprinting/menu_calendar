@@ -2959,15 +2959,15 @@
   document.getElementById('btnCopyWeek').onclick = () => openCopyWeekModal();
   document.getElementById('btnShopFromMenu').onclick = () => openWeekShoppingModal(0);
 
-  document.getElementById('btnShareWeek').onclick = async () => {
-    const mon = getMonday(new Date(), state.weekOffset);
+  // Texto del menú de la semana (formato de WhatsApp: *negrita*, _cursiva_).
+  function weekMenuText(weekOffset, withTasks) {
+    const mon = getMonday(new Date(), weekOffset);
     const fmt = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'short' });
-    let lines = ['🍽️ *MENÚ DE LA SEMANA*', ''];
+    const lines = ['🍽️ *MENÚ DE LA SEMANA*', ''];
     for (let i = 0; i < 7; i++) {
       const d = new Date(mon);
       d.setDate(mon.getDate() + i);
-      const key = toDateKey(d);
-      const dayObj = data.calendar[key] || {};
+      const dayObj = data.calendar[toDateKey(d)] || {};
       const dayStr = fmt.format(d);
       lines.push(`*${dayStr.charAt(0).toUpperCase() + dayStr.slice(1)}*`);
       let any = false;
@@ -2980,16 +2980,67 @@
         }
       });
       if (!any) lines.push('  _(Sin comidas programadas)_');
+      if (withTasks) {
+        Object.values(dayObj.tareas || {}).forEach(t => {
+          if (t && t.text) lines.push(`  ⏰ ${t.time ? t.time + ' · ' : ''}${t.text}`);
+        });
+      }
       lines.push('');
     }
-    const text = lines.join('\n');
-    try {
-      await navigator.clipboard.writeText(text);
-      toast('¡Menú semanal copiado para WhatsApp!');
-    } catch (e) {
-      prompt('Copia el menú semanal:', text);
-    }
-  };
+    return lines.join('\n').trim();
+  }
+
+  // Compartir el menú: abre el menú de compartir del móvil (WhatsApp, Telegram...) o, si no se puede, lo copia.
+  function openShareWeekModal(skipHistory = false) {
+    const weekOffset = state.weekOffset;
+    const hasTasks = weekRange(weekOffset).some(k => Object.keys(data.calendar[k]?.tareas || {}).length);
+    const canShare = typeof navigator.share === 'function';
+    openModal(`
+      <div class="modal-head">
+        <h2>📲 Compartir menú</h2>
+        <button class="close-x" data-close-modal>✕</button>
+      </div>
+      ${hasTasks ? `
+        <label class="switch-row" style="margin-top:0;">
+          <span style="font-size:0.9rem;">⏰ Incluir las tareas</span>
+          <input type="checkbox" id="shareWithTasks" />
+        </label>` : ''}
+      <pre id="shareWeekPreview" class="share-preview"></pre>
+      <div class="row-gap" style="margin-top:12px;">
+        <button type="button" class="btn btn-ghost" id="btnShareWeekCopy" style="flex:1;">📋 Copiar</button>
+        ${canShare ? '<button type="button" class="btn btn-primary" id="btnShareWeekGo" style="flex:1.4;">📲 Compartir</button>' : ''}
+      </div>
+    `, { skipHistory, onRestore: () => openShareWeekModal(true) });
+
+    const withTasksEl = document.getElementById('shareWithTasks');
+    const text = () => weekMenuText(weekOffset, Boolean(withTasksEl && withTasksEl.checked));
+    const preview = document.getElementById('shareWeekPreview');
+    const refresh = () => { preview.textContent = text(); };
+    refresh();
+    if (withTasksEl) withTasksEl.onchange = refresh;
+
+    document.getElementById('btnShareWeekCopy').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(text());
+        closeModal();
+        toast('📋 Menú copiado: pégalo en WhatsApp');
+      } catch (e) {
+        prompt('Copia el menú semanal:', text());
+      }
+    };
+    const goBtn = document.getElementById('btnShareWeekGo');
+    if (goBtn) goBtn.onclick = async () => {
+      try {
+        await navigator.share({ title: 'Menú de la semana', text: text() });
+        closeModal();
+      } catch (e) {
+        // Si se cancela el menú de compartir no pasa nada; si falla, se ofrece copiar.
+        if (e && e.name !== 'AbortError') toast('No se pudo compartir. Usa «Copiar».');
+      }
+    };
+  }
+
+  document.getElementById('btnShareWeek').onclick = () => openShareWeekModal();
 
   // ---------------- UNDO POPUP ----------------
   function hideUndoPopup() {
