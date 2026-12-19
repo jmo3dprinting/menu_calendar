@@ -6,7 +6,17 @@ Cada punto marcado con 🔖 está pensado para convertirse en una issue con `/cr
 
 ---
 
-## Dónde estamos (15 de diciembre de 2026)
+## Dónde estamos (19 de diciembre de 2026)
+
+- Hecho el **plan de mejoras** en cuatro fases (issues #26–#33, #43–#52, #64–#69 y #77–#79), ya publicado para la familia:
+  arreglos (fase A), mejoras de lo que había (B), funciones nuevas (C) y preparación técnica (D).
+- El código está dividido en 9 archivos en `js/app/` (3.3 ✅).
+- **Lo que queda para Google Play lo tiene que hacer el dueño**, paso a paso en [GOOGLE_PLAY.md](GOOGLE_PLAY.md):
+  cuenta de desarrollador, repositorio `jmo3dprinting.github.io` con `assetlinks.json`, empaquetar con PWABuilder
+  (y guardar la clave de firma), ficha y prueba cerrada de 14 días.
+- Pendiente de pegar en la consola de Firebase: las **reglas** con los límites de tamaño (#77, ver CONFIGURAR_NUBE_Y_AVISOS.md, C1).
+
+### Situación al 15 de diciembre de 2026
 
 - La app es una página web (HTML + CSS + JavaScript) sin compilación, con **manifest, iconos y service worker**:
   se instala en el móvil y abre sin internet.
@@ -91,8 +101,8 @@ Cada móvil con la app abierta es una conexión: da para decenas de familias.
 |---|---|---|
 | ✅ 3.0 | Manifest e iconos reales | Hecho. |
 | ✅ 3.1 | **Service worker** (un pequeño programa que guarda la app en el móvil) | La app abre sin internet y es requisito para que Play Store la trate como app. Además arregla las **notificaciones en Android**: hoy la app usa `new Notification()`, que Chrome para Android no permite, así que esos avisos no salen en el móvil. |
-| 🔖 3.2 | **Publicar en Firebase Hosting** con despliegue automático desde GitHub al fusionar en `main` | Gratis en Spark, dirección propia (`<proyecto>.web.app`) y permite el archivo de verificación que pide Google Play (fase 4). |
-| 🔖 3.3 | Dividir `js/app.js` en módulos (calendario, compra, inventario, recetas, sincronización) | Hacer cambios futuros más fácil y seguro. Mejor después de 2.5. |
+| 3.2 | **Archivo de verificación para Google Play** (`assetlinks.json` en la raíz del dominio) | Decidido (19-12-2026): seguir en GitHub Pages y publicar el archivo en un repositorio `jmo3dprinting.github.io` (no cambia la dirección de la app). Pasos en [GOOGLE_PLAY.md](GOOGLE_PLAY.md), punto 2. Firebase Hosting queda como alternativa. |
+| ✅ 3.3 | Dividir `js/app.js` en archivos por tema | Hecho en #78: 9 archivos en `js/app/` (ver CLAUDE.md). |
 
 ---
 
@@ -127,8 +137,9 @@ con la app cerrada), el plan B es **Capacitor**, que mete la web dentro de una a
 
 ## Orden recomendado
 
-1. ~~Fase 1~~, ~~3.1 Service worker~~ y ~~fase 2~~: hechas (falta poner la clave de App Check, 2.8, cuando se quiera).
-2. 4.1 Cuenta de desarrollador y correo de contacto para la ficha (y la política de privacidad).
-3. 3.2 Publicar en Firebase Hosting o dejar GitHub Pages y publicar ahí `.well-known/assetlinks.json`.
+1. ~~Fase 1~~, ~~3.1 Service worker~~, ~~fase 2~~ y ~~3.3~~: hechas (falta poner la clave de App Check, 2.8, cuando se quiera).
+2. 4.1 Cuenta de desarrollador y correo de contacto para la ficha.
+3. 3.2 Repositorio `jmo3dprinting.github.io` con `.well-known/assetlinks.json`.
 4. Resto de la fase 4: empaquetar con PWABuilder, ficha, prueba cerrada de 14 días.
-5. 3.3 cuando el código empiece a hacerse difícil de tocar.
+
+Todo, paso a paso, en [GOOGLE_PLAY.md](GOOGLE_PLAY.md).
