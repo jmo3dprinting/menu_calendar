@@ -4839,6 +4839,10 @@
         </select>
         <label>Añadir tarea previa opcional (ej. poner en remojo)</label>
         <input type="text" id="schedTask" placeholder="Opcional: ej. Sacar del congelador" />
+        <div class="seg-toggle" id="schedTaskWhen" style="grid-template-columns:1fr 1fr; margin:8px 0 0;" role="group" aria-label="Cuándo va la tarea previa">
+          <button type="button" class="seg-btn active" data-when="antes">🌙 El día antes</button>
+          <button type="button" class="seg-btn" data-when="mismo">📅 El mismo día</button>
+        </div>
         <div style="margin-top:16px;">
           <button type="submit" class="btn btn-primary btn-block">Asignar al calendario</button>
         </div>
@@ -4848,11 +4852,30 @@
       onRestore: () => openQuickScheduleModal(title, recipeId, true)
     });
 
+    // La tarea previa (remojo, descongelar...) va por defecto el día antes de la comida.
+    let taskWhen = 'antes';
+    sheet.querySelectorAll('#schedTaskWhen [data-when]').forEach(b => {
+      b.onclick = () => {
+        taskWhen = b.dataset.when;
+        sheet.querySelectorAll('#schedTaskWhen .seg-btn').forEach(x => x.classList.toggle('active', x === b));
+      };
+    });
+
     document.getElementById('schedForm').onsubmit = (e) => {
       e.preventDefault();
       const dKey = document.getElementById('schedDate').value;
       const slot = document.getElementById('schedSlot').value;
       const prepTask = document.getElementById('schedTask').value.trim();
+      let taskKey = dKey;
+      let taskNote = '';
+      if (prepTask && taskWhen === 'antes') {
+        const prev = parseDateKey(dKey);
+        prev.setDate(prev.getDate() - 1);
+        const prevKey = toDateKey(prev);
+        // Si el día antes ya ha pasado, nadie vería la tarea: se queda el mismo día de la comida.
+        if (prevKey < toDateKey(new Date())) taskNote = ' (el día antes ya pasó)';
+        else taskKey = prevKey;
+      }
 
       data.calendar[dKey] = data.calendar[dKey] || {};
       data.calendar[dKey][slot] = data.calendar[dKey][slot] || {};
@@ -4877,14 +4900,15 @@
           author: cfg.userName || 'Yo',
           authorClientId: MY_CLIENT_ID
         };
-        data.calendar[dKey].tareas = data.calendar[dKey].tareas || {};
-        data.calendar[dKey].tareas[tid] = tEntry;
-        cloudWrite(`calendar/${dKey}/tareas/${tid}`, 'PUT', tEntry);
+        data.calendar[taskKey] = data.calendar[taskKey] || {};
+        data.calendar[taskKey].tareas = data.calendar[taskKey].tareas || {};
+        data.calendar[taskKey].tareas[tid] = tEntry;
+        cloudWrite(`calendar/${taskKey}/tareas/${tid}`, 'PUT', tEntry);
 
         emitNotification({
           kind: 'task_created',
           title: taskText,
-          date: dKey,
+          date: taskKey,
           slot: 'tareas',
           targetAuthor: '',
           targetClientId: ''
@@ -4896,7 +4920,10 @@
       saveLocal();
       closeModal();
       renderCalendar();
-      toast('Asignado al calendario');
+      const slotLabel = SLOTS.find(s => s.key === slot)?.label || 'Comida';
+      toast(prepTask
+        ? `${slotLabel}: ${formatShortDateKey(dKey)} · tarea: ${formatShortDateKey(taskKey)}${taskNote}`
+        : 'Asignado al calendario', prepTask ? 4000 : 2600);
     };
   }
 
